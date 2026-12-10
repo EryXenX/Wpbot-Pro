@@ -12,11 +12,15 @@ import { getText, getSender, getQuoted, getMentioned, isGroup, jidNumber, parseC
 import { GoatDataStore, makeDataLayers } from "./data.js";
 import { makeApi, makeMessage } from "./api.js";
 import { loadGoatDir } from "./loader.js";
+import { getLangFor, formatTime } from "../../func/lang.js";
+import * as goatUtils from "../../func/goat-utils.js";
 
 const rootDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 export class GoatBotCompat {
-  constructor({ sock = null, dataDir = config.dataDir, cmdsDir, eventsDir, logger = console, backend = null, antiban = null } = {}) {
+  constructor({ sock = null, dataDir = config.dataDir, cmdsDir, eventsDir, logger = console, backend = null, antiban = null, ignoreCmds, ignoreEvents } = {}) {
+    this.ignoreCmds = goatUtils.parseIgnoreList(ignoreCmds ?? config.autoLoadScripts?.ignoreCmds);
+    this.ignoreEvents = goatUtils.parseIgnoreList(ignoreEvents ?? config.autoLoadScripts?.ignoreEvents);
     this.antiban = antiban;
     this._sock = sock;
     this.logger = logger;
@@ -84,14 +88,11 @@ export class GoatBotCompat {
       reLoginBot: () => { throw new Error("reLoginBot Facebook-specific — WhatsApp-এ নাই"); },
     };
     global.utils = {
+      ...goatUtils,
+      getTime: (format) => goatUtils.getTime(format, config.timeZone),
       getPrefix: () => config.prefix,
       log: (...a) => this.logger.log?.("[goatbot]", ...a),
       drive: { getFile: () => { throw new Error("global.utils.drive (Google Drive) WhatsApp bot-এ নাই"); } },
-      splitPage: (arr, size) => {
-        const pages = [];
-        for (let i = 0; i < arr.length; i += size) pages.push(arr.slice(i, i + size));
-        return pages;
-      },
     };
     global.db = {
       usersData: this.usersData,
@@ -103,10 +104,14 @@ export class GoatBotCompat {
   }
 
   async load() {
-    const cmds = await loadGoatDir(this.cmdsDir);
-    const events = await loadGoatDir(this.eventsDir);
+    // reload-এ মুছে ফেলা/ignore করা command যেন থেকে না যায়
+    this.commands.clear();
+    this.eventCommands.clear();
+    const cmds = await loadGoatDir(this.cmdsDir, { ignore: this.ignoreCmds });
+    const events = await loadGoatDir(this.eventsDir, { ignore: this.ignoreEvents });
     this.loadErrors = [...cmds.errors, ...events.errors];
     for (const { file, mod } of cmds.loaded) {
+      if (this.ignoreCmds.has(mod.config.name.toLowerCase())) continue;
       this.commands.set(mod.config.name.toLowerCase(), mod);
       for (const alias of mod.config.aliases || mod.config.alias || []) {
         this.commands.set(String(alias).toLowerCase(), mod);
@@ -114,6 +119,7 @@ export class GoatBotCompat {
       mod.__file = file;
     }
     for (const { file, mod } of events.loaded) {
+      if (this.ignoreEvents.has(mod.config.name.toLowerCase())) continue;
       this.eventCommands.set(mod.config.name.toLowerCase(), mod);
       mod.__file = file;
     }
@@ -132,19 +138,86 @@ export class GoatBotCompat {
     return { commands: names, events: [...this.eventCommands.keys()], errors: this.loadErrors };
   }
 
-  _getLang(mod) {
-    const lang = process.env.GOAT_LANG || "en";
+  _getLang(mod, langCode) {
+    const lang = langCode || process.env.GOAT_LANG || config.language || "en";
     return (key, ...params) => {
-      let text = mod.langs?.[lang]?.[key] ?? mod.langs?.en?.[key] ?? mod.langs?.vi?.[key] ?? key;
+      let text = mod.langs?.[lang]?.[key] ?? mod.langs?.en?.[key] ?? mod.langs?.vi?.[key] ?? "";
+      text = String(text)
+        .replace(/\{(?:p|prefix)\}/g, config.prefix)
+        .replace(/\{(?:n|name)\}/g, mod.config.name)
+        .replace(/\{pn\}/g, `${config.prefix}${mod.config.name}`);
       params.forEach((p, i) => { text = String(text).replace(new RegExp(`%${i + 1}`, "g"), p); });
-      return text;
+      const type = mod.config.countDown ? "command" : "command event";
+      return text || `❌ Can't find text on language "${lang}" for ${type} "${mod.config.name}" with key "${key}"`;
     };
+  }
+
+  // GoatBot getRoleConfig: role number বা {onStart,onChat,onReply,onReaction}, thread setRole override
+  _roleConfig(mod, event) {
+    let rc;
+    if (typeof mod.config.role === "number") rc = { onStart: mod.config.role };
+    else if (mod.config.role && typeof mod.config.role === "object") rc = { onStart: 0, ...mod.config.role };
+    else rc = { onStart: 0 };
+    const threadRec = this.store.data.threads[event.threadID];
+    if (event.isGroup && threadRec?.data?.setRole?.[mod.config.name] != null)
+      rc.onStart = threadRec.data.setRole[mod.config.name];
+    for (const k of ["onChat", "onStart", "onReaction", "onReply"])
+      if (rc[k] == null) rc[k] = rc.onStart;
+    return rc;
+  }
+
+  _hideNoti(event) {
+    const t = this.store.data.threads[event.threadID];
+    return (t?.settings?.hideNotiMessage && typeof t.settings.hideNotiMessage === "object")
+      ? t.settings.hideNotiMessage : (config.hideNotiMessage || {});
+  }
+  _langCode(event) {
+    return this.store.data.threads[event.threadID]?.data?.lang || config.language || "en";
+  }
+  _L(event, key, ...a) { return getLangFor(this._langCode(event), key, ...a); }
+  _errText(event, key, name, err) {
+    const stack = err?.stack ? err.stack.split("\n").slice(0, 5).join("\n") : JSON.stringify(err, null, 2);
+    return this._L(event, key, formatTime(), name, stack);
+  }
+
+  // GoatBot isBannedOrOnlyAdmin — true হলে block (reply সহ)
+  async _gate(event, commandName, role) {
+    if (role >= 2) return false;
+    const hide = this._hideNoti(event);
+    const userRec = this.store.data.users[event.senderID];
+    const threadRec = this.store.data.threads[event.threadID];
+    if (userRec?.banned?.status) {
+      if (!hide.userBanned) await this.api.sendMessage(this._L(event, "handlerEvents.userBanned", userRec.banned.reason || "", userRec.banned.date || "", event.senderID), event.threadID, event.messageID);
+      return true;
+    }
+    if (config.adminOnly?.enable && !(config.adminOnly.ignoreCommand || []).includes(commandName)) {
+      if (!hide.adminOnly) await this.api.sendMessage(this._L(event, "handlerEvents.onlyAdminBot"), event.threadID, event.messageID);
+      return true;
+    }
+    if (event.isGroup) {
+      if (threadRec?.data?.onlyAdminBox === true && role < 1 &&
+          !(threadRec.data.ignoreCommanToOnlyAdminBox || []).includes(commandName)) {
+        if (!threadRec.data.hideNotiMessageOnlyAdminBox)
+          await this.api.sendMessage(this._L(event, "handlerEvents.onlyAdminBox"), event.threadID, event.messageID);
+        return true;
+      }
+      if (threadRec?.banned?.status) {
+        if (!hide.threadBanned) await this.api.sendMessage(this._L(event, "handlerEvents.threadBanned", threadRec.banned.reason || "", threadRec.banned.date || "", event.threadID), event.threadID, event.messageID);
+        return true;
+      }
+    }
+    return false;
   }
 
   _context(mod, event, args, extra = {}) {
     return {
       api: this.api,
-      message: event ? makeMessage({ api: this.api, prefix: config.prefix }, event, mod) : null,
+      message: event ? makeMessage({ api: this.api, prefix: config.prefix,
+        syntaxText: this._L(event, "handlerEvents.commandSyntaxError", config.prefix, mod.config.name) }, event, mod) : null,
+      removeCommandNameFromBody: (body_, prefix_, name_) => {
+        const b = body_ ?? event?.body ?? "", px = prefix_ ?? config.prefix, nm = name_ ?? mod.config.name;
+        return String(b).replace(new RegExp(`^${px.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s+|)${nm}`, "i"), "").trim();
+      },
       event,
       args,
       usersData: this.usersData,
@@ -152,7 +225,7 @@ export class GoatBotCompat {
       globalData: this.globalData,
       dashBoardData: this.dashBoardData,
       threadModel: null, userModel: null, dashBoardModel: null, globalModel: null,
-      getLang: this._getLang(mod),
+      getLang: this._getLang(mod, event ? this._langCode(event) : undefined),
       role: extra.role ?? 0,
       prefix: config.prefix,
       commandName: mod.config.name,
@@ -220,42 +293,84 @@ export class GoatBotCompat {
   async handleMessage(msg) {
     const event = this.toEvent(msg);
     if (!event.threadID || event.threadID === "status@broadcast") return false;
+    // handlerCheckData: user/thread record প্রথম message-এ তৈরি
+    if (!this.store.data.users[event.senderID]) await this.usersData.create(event.senderID).catch(() => {});
+    if (!this.store.data.threads[event.threadID]) await this.threadsData.create(event.threadID).catch(() => {});
     const role = await this._roleOf(event);
-    const parsed = parseCommand(event.body, config.prefix);
+    const threadPrefix = this.store.data.threads[event.threadID]?.data?.prefix || config.prefix;
+    const parsed = parseCommand(event.body, threadPrefix);
     const args = parsed?.args || event.body.split(/\s+/).filter(Boolean);
+    const hide = this._hideNoti(event);
+
+    // onAnyEvent: সব message-এ
+    for (const mod of new Set(this.commands.values())) {
+      if (typeof mod.onAnyEvent !== "function") continue;
+      try {
+        const handler = await mod.onAnyEvent(this._context(mod, event, args, { role }));
+        if (typeof handler === "function") await handler();
+      } catch (err) {
+        await this.api.sendMessage(this._errText(event, "handlerEvents.errorOccurred7", mod.config.name, err), event.threadID, event.messageID).catch(() => {});
+      }
+    }
 
     // onReply: bot-এর registered message-এ reply দিলে
     const replyTo = event.messageReply?.messageID;
     if (replyTo && this.onReply.has(String(replyTo))) {
       const Reply = this.onReply.get(String(replyTo));
-      const mod = this.commands.get(String(Reply.commandName || "").toLowerCase());
-      if (mod?.onReply) {
-        await mod.onReply(this._context(mod, event, args, { role, Reply }));
+      Reply.delete = () => this.onReply.delete(String(replyTo));
+      if (!Reply.commandName) {
+        await this.api.sendMessage(this._L(event, "handlerEvents.cannotFindCommandName"), event.threadID, event.messageID);
         return true;
       }
+      const mod = this.commands.get(String(Reply.commandName).toLowerCase());
+      if (!mod?.onReply) {
+        await this.api.sendMessage(this._L(event, "handlerEvents.cannotFindCommand", Reply.commandName), event.threadID, event.messageID);
+        return true;
+      }
+      const needRole = this._roleConfig(mod, event).onReply;
+      if (needRole > role) {
+        if (!hide.needRoleToUseCmdOnReply)
+          await this.api.sendMessage(this._L(event, needRole === 1 ? "handlerEvents.onlyAdminToUseOnReply" : "handlerEvents.onlyAdminBot2ToUseOnReply", mod.config.name), event.threadID, event.messageID);
+        return true;
+      }
+      if (await this._gate(event, mod.config.name, role)) return true;
+      try { await mod.onReply(this._context(mod, event, args, { role, Reply })); }
+      catch (err) { await this.api.sendMessage(this._errText(event, "handlerEvents.errorOccurred3", mod.config.name, err), event.threadID, event.messageID).catch(() => {}); }
+      return true;
     }
 
-    // onChat / onFirstChat: prefix ছাড়াই সব message-এ
+    // onChat / onFirstChat: prefix ছাড়াই সব message-এ (role check সহ;
+    // handler function return করলেই banned/admin gate — GoatBot-এর মতো)
     const first = !this.seenThreads.has(event.threadID);
     this.seenThreads.add(event.threadID);
     for (const mod of new Set(this.commands.values())) {
+      if (this._roleConfig(mod, event).onChat > role) continue;
       try {
-        if (first && typeof mod.onFirstChat === "function") {
-          await mod.onFirstChat(this._context(mod, event, args, { role }));
-        }
-        if (typeof mod.onChat === "function") {
-          await mod.onChat(this._context(mod, event, args, { role }));
+        for (const hook of first ? ["onFirstChat", "onChat"] : ["onChat"]) {
+          if (typeof mod[hook] !== "function") continue;
+          const handler = await mod[hook](this._context(mod, event, args, { role, isUserCallCommand: !!parsed }));
+          if (typeof handler === "function") {
+            if (await this._gate(event, mod.config.name, role)) return true;
+            await handler();
+          }
         }
       } catch (err) {
-        this.logger.warn?.(`[goatbot] ${mod.config.name}.onChat error: ${err.message}`);
+        await this.api.sendMessage(this._errText(event, "handlerEvents.errorOccurred2", mod.config.name, err), event.threadID, event.messageID).catch(() => {});
       }
     }
 
     if (!parsed) return false;
-    const mod = this.commands.get(parsed.name);
+    // group alias (threadData.data.aliases)
+    let mod = this.commands.get(parsed.name);
+    if (!mod) {
+      const aliases = this.store.data.threads[event.threadID]?.data?.aliases || {};
+      for (const [cmdName, list] of Object.entries(aliases))
+        if ((list || []).includes(parsed.name)) { mod = this.commands.get(cmdName.toLowerCase()); break; }
+    }
     if (!mod) return false;
 
     if (config.configCommands?.commandBanned?.[mod.config.name]) return true;
+    if (await this._gate(event, mod.config.name, role)) return true;
     if (this.antiban) {
       const gate = this.antiban.checkCommand({
         sender: event.senderID, chatJid: event.threadID,
@@ -263,23 +378,32 @@ export class GoatBotCompat {
       });
       if (!gate.ok) return true; // anti-ban: চুপ করে drop
     }
-    const needRole = typeof mod.config.role === "number" ? mod.config.role : 0;
+    const needRole = this._roleConfig(mod, event).onStart;
     if (role < needRole) {
-      await this.api.sendMessage("❌ এই command ব্যবহারের permission তোমার নাই।", event.threadID, event.messageID);
+      if (!hide.needRoleToUseCmd)
+        await this.api.sendMessage(this._L(event, needRole === 1 ? "handlerEvents.onlyAdmin" : "handlerEvents.onlyAdminBot2", mod.config.name), event.threadID, event.messageID);
       return true;
     }
-    const countDown = mod.config.countDown ?? mod.config.cooldowns ?? mod.config.cooldown ?? 0;
+    const countDown = mod.config.countDown ?? mod.config.cooldowns ?? mod.config.cooldown ?? 1;
     if (countDown > 0) {
       const key = `${mod.config.name}:${event.senderID}`;
       const last = this.cooldowns.get(key) || 0;
       const wait = last + countDown * 1000 - Date.now();
       if (wait > 0) {
-        await this.api.sendMessage(`⏳ ${(wait / 1000).toFixed(0)}s পর আবার try করো।`, event.threadID, event.messageID);
+        await this.api.sendMessage(this._L(event, "handlerEvents.waitingForCommand", (wait / 1000).toString().slice(0, 3)), event.threadID, event.messageID);
         return true;
       }
-      this.cooldowns.set(key, Date.now());
     }
-    await mod.onStart(this._context(mod, event, parsed.args, { role }));
+    try {
+      await mod.onStart(this._context(mod, event, parsed.args, { role }));
+      this.cooldowns.set(`${mod.config.name}:${event.senderID}`, Date.now());
+      this.globalData.get("analytics", "data", {}).then(async (a) => {
+        a[mod.config.name] = (a[mod.config.name] || 0) + 1;
+        await this.globalData.set("analytics", a, "data");
+      }).catch(() => {});
+    } catch (err) {
+      await this.api.sendMessage(this._errText(event, "handlerEvents.errorOccurred", mod.config.name, err), event.threadID, event.messageID).catch(() => {});
+    }
     return true;
   }
 
@@ -322,8 +446,33 @@ export class GoatBotCompat {
     for (const mod of mods) {
       const fn = mod === undefined ? null : (this.eventCommands.has(mod.config.name.toLowerCase()) ? mod.onStart : mod.onEvent);
       if (typeof fn !== "function") continue;
-      try { await fn(this._context(mod, event, [])); }
-      catch (err) { this.logger.warn?.(`[goatbot] ${mod.config.name} event error: ${err.message}`); }
+      try {
+        const handler = await fn(this._context(mod, event, []));
+        if (typeof handler === "function") await handler();
+      } catch (err) {
+        this.logger.warn?.(`[goatbot] ${mod.config.name} event error: ${err.message}`);
+        await this.api.sendMessage(this._errText(event, "handlerEvents.errorOccurred5", mod.config.name, err), event.threadID).catch(() => {});
+      }
+    }
+  }
+
+  // groups.update -> onEvent (log:thread-name ইত্যাদি)
+  async handleGroupUpdate(update) {
+    const event = {
+      type: "event", threadID: update.id, messageID: "", senderID: "",
+      author: "", body: "", mentions: {}, attachments: [], isGroup: true,
+      logMessageType: update.logMessageType,
+      logMessageData: { name: update.subject || "", description: update.desc || "" },
+      participantIDs: [],
+    };
+    const mods = [...new Set(this.commands.values())].filter((m) => typeof m.onEvent === "function");
+    for (const mod of mods) {
+      try {
+        const handler = await mod.onEvent(this._context(mod, event, []));
+        if (typeof handler === "function") await handler();
+      } catch (err) {
+        await this.api.sendMessage(this._errText(event, "handlerEvents.errorOccurred6", mod.config.name, err), event.threadID).catch(() => {});
+      }
     }
   }
 
@@ -346,14 +495,31 @@ export class GoatBotCompat {
       isGroup: isGroup(reaction?.key?.remoteJid || ""),
     };
     const registered = this.onReaction.get(String(targetID));
+    if (registered && !registered.commandName) {
+      await this.api.sendMessage(this._L(event, "handlerEvents.cannotFindCommandName"), event.threadID, targetID).catch(() => {});
+      return;
+    }
     const mods = registered
       ? [this.commands.get(String(registered.commandName || "").toLowerCase())].filter(Boolean)
       : [...new Set(this.commands.values())].filter((m) => typeof m.onReaction === "function");
+    if (registered && !mods.length) {
+      await this.api.sendMessage(this._L(event, "handlerEvents.cannotFindCommand", registered.commandName), event.threadID, targetID).catch(() => {});
+      return;
+    }
+    const role = await this._roleOf(event);
+    const hide = this._hideNoti(event);
     for (const mod of mods) {
+      const needRole = this._roleConfig(mod, event).onReaction;
+      if (needRole > role) {
+        if (!hide.needRoleToUseCmdOnReaction)
+          await this.api.sendMessage(this._L(event, needRole === 1 ? "handlerEvents.onlyAdminToUseOnReaction" : "handlerEvents.onlyAdminBot2ToUseOnReaction", mod.config.name), event.threadID, targetID).catch(() => {});
+        continue;
+      }
+      if (await this._gate(event, mod.config.name, role)) continue;
       try {
-        await mod.onReaction(this._context(mod, event, [], { Reaction: registered || {}, Reply: registered || {} }));
+        await mod.onReaction(this._context(mod, event, [], { role, Reaction: registered || {}, Reply: registered || {} }));
       } catch (err) {
-        this.logger.warn?.(`[goatbot] ${mod.config.name}.onReaction error: ${err.message}`);
+        await this.api.sendMessage(this._errText(event, "handlerEvents.errorOccurred4", mod.config.name, err), event.threadID, targetID).catch(() => {});
       }
     }
   }

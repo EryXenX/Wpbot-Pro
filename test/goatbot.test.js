@@ -112,10 +112,10 @@ test("kick: role 1 + threadsData adminIDs + api.removeUserFromGroup + SyntaxErro
   const { goat, sent } = await setup();
   // সাধারণ user: role আটকাবে
   await goat.handleMessage(msg("/kick @x", { mentioned: [`${ADMIN}@s.whatsapp.net`] }));
-  assert.ok(texts(sent).some((t) => t.includes("permission")));
-  // admin, mention ছাড়া: SyntaxError guide
+  assert.ok(texts(sent).some((t) => t.includes('Only group admins can use "kick"')));
+  // admin, mention ছাড়া: SyntaxError exact template
   await goat.handleMessage(msg("/kick", { from: ADMIN }));
-  assert.ok(texts(sent).some((t) => t.includes("/kick @tags")));
+  assert.ok(texts(sent).some((t) => t.includes("Incorrect Syntax") && t.includes("/help kick")));
   // admin + mention: আসল remove call
   await goat.handleMessage(msg("/kick @x", { from: ADMIN, mentioned: [`${USER}@s.whatsapp.net`] }));
   const upd = sent.find((s) => s.groupUpdate);
@@ -164,11 +164,10 @@ test("welcome event: log:subscribe + threadsData settings + getLang", async () =
 });
 
 test("Facebook-only api স্পষ্ট error দেয়, fake success না", async () => {
-  const { goat } = await setup();
-  await assert.rejects(
-    () => goat.handleMessage(msg("/fbonly")),
-    /api\.getAppState Facebook-specific/
-  );
+  const { goat, sent } = await setup();
+  await goat.handleMessage(msg("/fbonly"));
+  // GoatBot handler error template-এ reply যায়
+  assert.ok(texts(sent).some((t) => /Error \[.*\][\s\S]*Cmd : "fbonly"[\s\S]*api\.getAppState Facebook-specific/.test(t)));
 });
 
 test("data persist: goatbot-data.json থেকে reload", async () => {

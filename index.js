@@ -14,7 +14,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { config } from "./config.js";
 import { loadCommands } from "./bot/commandLoader.js";
-import { handleMessage, handleGroupParticipants, handleReaction } from "./bot/handler.js";
+import { handleMessage, handleGroupParticipants, handleReaction, handleGroupUpdate } from "./bot/handler.js";
 import { Store } from "./database/store.js";
 import { GoatBotCompat } from "./bot/goatbot/index.js";
 import { AntiBan } from "./func/antiban.js";
@@ -23,6 +23,7 @@ import { startDashboard } from "./dashboard/dashboard.js";
 import { getLang } from "./func/lang.js";
 import { createLogger } from "./logger/logger.js";
 import { HttpsProxyAgent } from "https-proxy-agent";
+import pino from "pino";
 
 const logger = createLogger(config.logLevel);
 const startedAt = Date.now();
@@ -88,15 +89,48 @@ function startTimers() {
       config.keepAlive.url ||
       (process.env.RENDER_EXTERNAL_URL
         ? process.env.RENDER_EXTERNAL_URL + (config.keepAlive.path || "/health")
-        : "");
+        : process.env.RENDER_EXTERNAL_HOSTNAME
+          ? `https://${process.env.RENDER_EXTERNAL_HOSTNAME}${config.keepAlive.path || "/health"}`
+          : "");
     if (url) setInterval(() => ping(url), (config.keepAlive.interval || 10) * 60000).unref?.();
   }
-  if (config.autoUptime?.enable && config.autoUptime.url) {
-    setInterval(() => ping(config.autoUptime.url), (config.autoUptime.timeInterval || 180) * 1000).unref?.();
+  const uptimeUrl = config.autoUptime?.url || process.env.API_SERVER_EXTERNAL ||
+    (process.env.REPL_SLUG && process.env.REPL_OWNER ? `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co` : "");
+  if (config.autoUptime?.enable && uptimeUrl) {
+    setInterval(() => ping(uptimeUrl), (config.autoUptime.timeInterval || 180) * 1000).unref?.();
   }
+  // backup: প্রতিদিন data/backup-<date>.json (db + goatbot-data)
+  const doBackup = () => {
+    try {
+      fs.mkdirSync(config.dataDir, { recursive: true });
+      const stamp = new Date().toISOString().slice(0, 10);
+      for (const f of ["db.json", "goatbot-data.json"]) {
+        const src = path.join(config.dataDir, f);
+        if (fs.existsSync(src)) fs.copyFileSync(src, path.join(config.dataDir, `backup-${stamp}-${f}`));
+      }
+    } catch {}
+  };
+  doBackup();
+  setInterval(doBackup, 86400000).unref?.();
 }
 
 export async function start() {
+  // .bot.pid lock: একই session-এ double-instance আটকায় (GoatBot supervisor-এর equivalent অংশ)
+  if (!start._locked) {
+    start._locked = true;
+    try {
+      const pidFile = ".bot.pid";
+      const old = Number(fs.readFileSync(pidFile, "utf8")) || 0;
+      if (old && old !== process.pid) { try { process.kill(old, 0); console.log(`❌ Bot already running (pid ${old})`); process.exit(1); } catch {} }
+      fs.writeFileSync(pidFile, String(process.pid));
+      process.on("exit", () => { try { fs.unlinkSync(pidFile); } catch {} });
+    } catch {}
+    // bot/custom.js hook (GoatBot custom.js equivalent)
+    try {
+      const custom = await import("./bot/custom.js");
+      await custom.default?.({ config, logger });
+    } catch (err) { logger.warn({ err: String(err) }, "bot/custom.js failed"); }
+  }
   const commands = await loadCommands();
   if (!start._db) start._db = await createDatabase(config, logger);
   const store = new Store(config.dataDir, start._db);
@@ -216,6 +250,11 @@ export async function start() {
     await handleGroupParticipants({ sock, update, store, logger, goat, antiban }).catch((err) =>
       logger.error({ err: String(err) }, "welcome failed")
     );
+  });
+
+  sock.ev.on("groups.update", async (updates) => {
+    await handleGroupUpdate({ sock, updates, goat, logger }).catch((err) =>
+      logger.error({ err: String(err) }, "group update failed"));
   });
 
   sock.ev.on("messages.reaction", async (reactions) => {

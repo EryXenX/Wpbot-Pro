@@ -5,8 +5,12 @@
 // Role: 0 = সবাই, 1 = group admin, 2 = bot owner (adminBot)।
 
 import { config, isOwner } from "../config.js";
-import { getText, getSender, isGroup, parseCommand, hasLink, jidNumber } from "../func/utils.js";
-import { getLang } from "../func/lang.js";
+import { getText, getSender, isGroup, parseCommand, hasLink, jidNumber, commandSuggestions } from "../func/utils.js";
+import { getLang, getLangFor, formatTime } from "../func/lang.js";
+import { shouldLog } from "../func/goat-utils.js";
+
+// GoatBot countDown: commandName -> sender -> last run ts (সফল run-এর পর বসে)
+const countDowns = new Map();
 
 export async function groupAdmins(sock, groupJid) {
   const meta = await sock.groupMetadata(groupJid);
@@ -26,10 +30,21 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
   const owner = isOwner(sender) || !!msg.key.fromMe;
   // selfListen: নিজের নম্বর থেকে পাঠানো command চলবে কিনা (config optionsWa.selfListen)
   // বন্ধ থাকলেও bot-এর নিজের reply যেন loop না করে — fromMe শুধু prefix command-এ ঢোকে
-  if (msg.key.fromMe && (!config.selfListen || !parseCommand(text, config.prefix))) return;
+  if (msg.key.fromMe && (!config.selfListen || (!parseCommand(text, config.prefix) && text.trim() !== config.prefix))) return;
   const group = isGroup(chatJid);
+  // GoatBot per-thread: prefix (threadData.data.prefix), lang, hideNotiMessage, setRole, aliases
+  const threadRec = goat?.store?.data?.threads?.[chatJid] || null;
+  const userRec = goat?.store?.data?.users?.[jidNumber(sender)] || null;
+  const prefix = threadRec?.data?.prefix || config.prefix;
+  const langCode = threadRec?.data?.lang || config.language;
+  const hideNoti = (threadRec?.settings?.hideNotiMessage && typeof threadRec.settings.hideNotiMessage === "object")
+    ? threadRec.settings.hideNotiMessage : (config.hideNotiMessage || {});
+  const L = (key, ...a) => getLangFor(langCode, key, ...a);
   antiban?.noteIncoming(chatJid);
-  if (config.logEvents?.message && !config.logEvents?.disableAll)
+  // GoatBot autoseen/markAsRead: reply-এর আগে read receipt (fire-and-forget)
+  if ((config.autoseen?.enable !== false || config.optionsWa?.autoMarkRead === true) && !msg.key.fromMe && sock.readMessages)
+    sock.readMessages([msg.key]).catch(() => {});
+  if (shouldLog(config.logEvents, "message"))
     logger?.info?.({ chatJid, sender, group }, "message");
 
   const reply = (content) => {
@@ -46,6 +61,55 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
     if (config.whiteListModeThread.enable && !config.whiteListModeThread.whiteListThreadIds.includes(chatJid)) return;
   }
 
+  // command attempt কিনা (prefix / prefix-only / noPrefix admin) — GoatBot onStart order:
+  // banned/adminOnly/onlyAdminBox check সবার আগে, তারপর prefixOnly/notFound
+  let parsed = parseCommand(text, prefix);
+  const prefixOnly = text.trim() === prefix;
+  if (!parsed && config.noPrefix?.enable && owner && text && !prefixOnly) {
+    const parts = text.split(/\s+/);
+    const cand = parts[0].toLowerCase();
+    const aliasHit = Object.entries(threadRec?.data?.aliases || {}).find(([, v]) => (v || []).includes(cand));
+    if (commands.has(cand) || goat?.commands?.has(cand) || aliasHit)
+      parsed = { name: aliasHit ? aliasHit[0] : cand, args: parts.slice(1), raw: text };
+  }
+  if (parsed && threadRec?.data?.aliases) {
+    for (const [cmdName, list] of Object.entries(threadRec.data.aliases))
+      if ((list || []).includes(parsed.name)) { parsed = { ...parsed, name: cmdName }; break; }
+  }
+  const commandAttempt = !!parsed || prefixOnly;
+  if (commandAttempt && !owner) {
+    // user banned
+    if (userRec?.banned?.status) {
+      if (!hideNoti.userBanned) await reply(L("handlerEvents.userBanned", userRec.banned.reason || "", userRec.banned.date || "", jidNumber(sender)));
+      return;
+    }
+    // adminOnly mode
+    if (config.adminOnly?.enable && !(config.adminOnly.ignoreCommand || []).map(String).map((x) => x.toLowerCase()).includes(parsed?.name || "")) {
+      if (!hideNoti.adminOnly) await reply(L("handlerEvents.onlyAdminBot"));
+      return;
+    }
+    if (group) {
+      // onlyAdminBox
+      if (threadRec?.data?.onlyAdminBox === true && !(threadRec.data.ignoreCommanToOnlyAdminBox || []).includes(parsed?.name || "")) {
+        const { admins } = await groupAdmins(sock, chatJid).catch(() => ({ admins: new Set() }));
+        if (!admins.has(sender)) {
+          if (!threadRec.data.hideNotiMessageOnlyAdminBox) await reply(L("handlerEvents.onlyAdminBox"));
+          return;
+        }
+      }
+      // thread banned
+      if (threadRec?.banned?.status) {
+        if (!hideNoti.threadBanned) await reply(L("handlerEvents.threadBanned", threadRec.banned.reason || "", threadRec.banned.date || "", chatJid));
+        return;
+      }
+    }
+  }
+  // ---- শুধু prefix দিলে GoatBot-Pro alive reply (hideNoti.commandNotFound হলে চুপ)
+  if (prefixOnly) {
+    if (!hideNoti.commandNotFound) return reply(L("handlerEvents.prefixOnly", prefix));
+    return;
+  }
+
   // ---- Anti-link: group-এ on থাকলে, admin/owner ছাড়া কেউ link দিলে delete + warn
   if (group && text && hasLink(text) && store.group(chatJid).antilink && !owner) {
     try {
@@ -57,23 +121,6 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
       }
     } catch (err) {
       logger?.warn({ err: String(err) }, "anti-link failed (bot admin না?)");
-    }
-  }
-
-  // noPrefix: admin prefix ছাড়াও command চালাতে পারবে (GoatBot config.noPrefix)
-  let parsed = parseCommand(text, config.prefix);
-  if (!parsed && config.noPrefix?.enable && owner && text) {
-    const parts = text.split(/\s+/);
-    if (commands.has(parts[0].toLowerCase()))
-      parsed = { name: parts[0].toLowerCase(), args: parts.slice(1), raw: text };
-  }
-
-  // adminOnly mode: শুধু adminBot, ignoreCommand বাদে
-  if (config.adminOnly?.enable && !owner) {
-    const ignore = (config.adminOnly.ignoreCommand || []).map((s) => String(s).toLowerCase());
-    if (!parsed || !ignore.includes(parsed.name)) {
-      if (parsed && !config.hideNotiMessage?.adminOnly) await reply(getLang("handler.adminOnly"));
-      return;
     }
   }
 
@@ -91,9 +138,12 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
   if (!parsed) return;
   const cmd = commands.get(parsed.name);
   if (!cmd) {
-    if (!config.hideNotiMessage?.commandNotFound && config.raw?.showCommandNotFound)
-      await reply(getLang("handler.commandNotFound", parsed.name, config.prefix));
-    return; // default চুপ — spam/ban risk কম
+    if (!hideNoti.commandNotFound) {
+      const all = new Set([...commands.keys(), ...(goat?.commands?.keys() || [])]);
+      const top = commandSuggestions(parsed.name, all, prefix);
+      await reply(L("handlerEvents.commandNotFoundSuggestion", top.join("\n"), prefix));
+    }
+    return;
   }
   // configCommands.json commandBanned
   if (config.configCommands?.commandBanned?.[cmd.config.name]) return;
@@ -105,27 +155,29 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
       logger?.info?.({ reason: gate.reason, cmd: cmd.config.name }, "anti-ban gate");
       return; // চুপ করে drop — reply দিলেই আরো message বাড়ে
     }
-    const cd = antiban.checkCountDown({
-      sender,
-      commandName: cmd.config.name,
-      countDownSec: cmd.config.countDown || 0,
-    });
-    if (!cd.ok) return;
+  }
+  // GoatBot countDown (default 1s): reply সহ, timestamp সফল run-এর পর
+  const countDownSec = cmd.config.countDown ?? 1;
+  if (countDownSec > 0 && !owner) {
+    const key = `${cmd.config.name}:${jidNumber(sender)}`;
+    const last = countDowns.get(key) || 0;
+    const waitMs = last + countDownSec * 1000 - Date.now();
+    if (waitMs > 0) return reply(L("handlerEvents.waitingForCommand", (waitMs / 1000).toString().slice(0, 3)));
   }
 
   try {
     if (cmd.config.groupOnly && !group) {
       return reply("❌ এই command শুধু group-এ চলবে।");
     }
-    const role = cmd.config.role || 0;
+    const role = (group ? threadRec?.data?.setRole?.[cmd.config.name] : undefined) ?? cmd.config.role ?? 0;
     if (role === 2 && !owner) {
-      if (!config.hideNotiMessage?.needRoleToUseCmd) return reply(getLang("handler.needRole", 2));
+      if (!hideNoti.needRoleToUseCmd) return reply(L("handlerEvents.onlyAdminBot2", cmd.config.name));
       return;
     }
     if (role === 1 && group && !owner) {
       const { admins } = await groupAdmins(sock, chatJid);
       if (!admins.has(sender)) {
-        if (!config.hideNotiMessage?.needRoleToUseCmd) return reply(getLang("handler.needRole", 1));
+        if (!hideNoti.needRoleToUseCmd) return reply(L("handlerEvents.onlyAdmin", cmd.config.name));
         return;
       }
     }
@@ -145,41 +197,93 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
       getLang,
       isOwner: owner,
     });
+    countDowns.set(`${cmd.config.name}:${jidNumber(sender)}`, Date.now());
+    // GoatBot analytics: globalData analytics count
+    goat?.globalData?.get("analytics", "data", {}).then(async (a) => {
+      a[cmd.config.name] = (a[cmd.config.name] || 0) + 1;
+      await goat.globalData.set("analytics", a, "data");
+    }).catch(() => {});
   } catch (err) {
     logger?.error({ err: String(err), cmd: parsed.name }, "command failed");
-    await reply("❌ Command চালাতে সমস্যা হয়েছে, আবার try করো।").catch(() => {});
+    const stack = err.stack ? err.stack.split("\n").slice(0, 5).join("\n") : JSON.stringify(err, null, 2);
+    await reply(L("handlerEvents.errorOccurred", formatTime(), cmd.config.name, stack)).catch(() => {});
   }
 }
 
-// Group-এ কেউ join/leave করলে welcome/goodbye (group setting-এ welcome on থাকলে)
+// Group join/leave — GoatBot-Pro scripts/events default behavior:
+// welcome (custom text placeholder সহ), antileave, checkwarn, logsbot,
+// autoUpdateInfoThread (DB sync), goodbye (native)
 export async function handleGroupParticipants({ sock, update, store, logger, goat, antiban }) {
-  const { id: groupJid, participants, action } = update;
+  const { id: groupJid, participants, action, author } = update;
+  if (shouldLog(config.logEvents, "event"))
+    logger?.info?.({ groupJid, action, participants }, "group-participants");
   if (goat) await goat.handleGroupParticipants(update).catch((err) =>
     logger?.warn({ err: String(err) }, "goatbot event failed"));
-  if (!store.group(groupJid).welcome) return;
-  try {
-    const meta = await sock.groupMetadata(groupJid).catch(() => null);
-    const groupName = meta?.subject || "group";
-    for (const jid of participants || []) {
-      const text =
-        action === "add"
-          ? `👋 ${getLang("welcome.message", jidNumber(jid), groupName)}\nসব command দেখতে লিখো: ${config.prefix}menu`
-          : action === "remove"
-            ? `👋 ${getLang("goodbye.message", jidNumber(jid))}`
-            : null;
-      if (!text) continue;
-      const payload = { text, mentions: [jid] };
-      const sendFn = () => sock.sendMessage(groupJid, payload);
-      if (antiban) await antiban.send({ sock, chatJid: groupJid, text, isReply: true }, sendFn);
-      else await sendFn();
+  const botNumber = jidNumber(sock.user?.id || "");
+  const threadRec = goat?.store?.data?.threads?.[groupJid] || null;
+  const meta = await sock.groupMetadata?.(groupJid).catch(() => null);
+  const groupName = meta?.subject || threadRec?.threadName || "group";
+  // autoUpdateInfoThread: DB sync
+  if (threadRec && meta) {
+    threadRec.threadName = groupName;
+    threadRec.adminIDs = (meta.participants || []).filter((x) => x.admin).map((x) => jidNumber(x.id));
+    threadRec.participantIDs = (meta.participants || []).map((x) => jidNumber(x.id));
+    goat.store.save();
+  }
+  const send = async (jid, payload) => {
+    const sendFn = () => sock.sendMessage(jid, payload);
+    if (antiban) return antiban.send({ sock, chatJid: jid, text: payload.text || "", isReply: true }, sendFn);
+    return sendFn();
+  };
+  for (const jid of participants || []) {
+    const num = jidNumber(jid);
+    // logsbot: bot নিজে add/kick হলে adminBot-দের DM log
+    if (config.events?.logsbot !== false && botNumber && num === botNumber && (action === "add" || action === "remove")) {
+      for (const admin of config.adminBot || []) {
+        await send(`${admin}@s.whatsapp.net`, { text:
+          `🤖 Bot ${action === "add" ? "added to" : "removed from"} group\n━━━━━━━━━━━━━━━━━\n› Group : ${groupName}\n› ID    : ${groupJid}\n› By    : ${jidNumber(author || "")}\n› Time  : ${formatTime()}` }).catch(() => {});
+      }
+      if (action === "add" && store.group(groupJid).welcome)
+        await send(groupJid, { text: `𝗛𝗲𝘆! I'm alive\n━━━━━━━━━━━━━━━━━\n› ${config.prefix}help to see all commands` }).catch(() => {});
+      continue;
     }
-  } catch (err) {
-    logger?.warn({ err: String(err) }, "welcome failed");
+    if (action === "add") {
+      // checkwarn: 3+ warn থাকলে kick
+      const warns = threadRec?.data?.warns?.[num] ?? threadRec?.data?.warn?.[num] ?? 0;
+      const warnCount = Array.isArray(warns) ? warns.length : Number(warns) || 0;
+      if (config.events?.checkwarn !== false && warnCount >= 3) {
+        await sock.groupParticipantsUpdate?.(groupJid, [jid], "remove").catch(() => {});
+        await send(groupJid, { text: `⦸ @${num} banned — ${warnCount} warnings`, mentions: [jid] }).catch(() => {});
+        continue;
+      }
+      if (!store.group(groupJid).welcome) continue;
+      if (threadRec?.settings?.sendWelcomeMessage === false) continue;
+      const custom = threadRec?.data?.welcomeMessage;
+      const text = custom
+        ? String(custom)
+            .replaceAll("{userName}", num).replaceAll("{userTag}", `@${num}`)
+            .replaceAll("{threadName}", groupName)
+            .replaceAll("{memberCount}", String(meta?.participants?.length || ""))
+            .replaceAll("{inviterName}", jidNumber(author || ""))
+        : `👋 ${getLang("welcome.message", num, groupName)}\nসব command দেখতে লিখো: ${config.prefix}menu`;
+      await send(groupJid, { text, mentions: [jid] }).catch(() => {});
+    } else if (action === "remove") {
+      // antileave: নিজে leave করলে (author == leaver) আবার add
+      if (config.events?.antileave !== false && author && jidNumber(author) === num) {
+        await sock.groupParticipantsUpdate?.(groupJid, [jid], "add").catch(() => {});
+        await send(groupJid, { text: `😏 @${num}, পালানো যাবে না — আবার add করে দিলাম!`, mentions: [jid] }).catch(() => {});
+        continue;
+      }
+      if (!store.group(groupJid).welcome) continue;
+      await send(groupJid, { text: `👋 ${getLang("goodbye.message", num)}`, mentions: [jid] }).catch(() => {});
+    }
   }
 }
 
 // reactUnsend: নির্দিষ্ট emoji react দিলে ওই message delete (GoatBot config.reactUnsend)
 export async function handleReaction({ sock, reaction, goat, logger }) {
+  if (shouldLog(config.logEvents, "message_reaction"))
+    logger?.info?.({ emoji: reaction?.reaction?.text }, "reaction");
   if (goat) await goat.handleReaction(reaction).catch((err) =>
     logger?.error({ err: String(err) }, "goatbot onReaction failed"));
   const ru = config.reactUnsend;
@@ -193,4 +297,14 @@ export async function handleReaction({ sock, reaction, goat, logger }) {
   if (!targetKey) return;
   await sock.sendMessage(key.remoteJid, { delete: targetKey }).catch((err) =>
     logger?.warn({ err: String(err) }, "reactUnsend failed (bot admin না?)"));
+}
+
+// groups.update -> GoatBot onEvent (log:thread-name / log:thread-image / log:thread-admins equivalent)
+export async function handleGroupUpdate({ sock, updates, goat, logger }) {
+  for (const u of updates || []) {
+    const logMessageType = u.subject != null ? "log:thread-name"
+      : u.desc != null ? "log:thread-description" : "log:thread-admins";
+    if (goat) await goat.handleGroupUpdate?.({ ...u, logMessageType }).catch((err) =>
+      logger?.warn({ err: String(err) }, "goatbot group update failed"));
+  }
 }

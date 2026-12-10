@@ -77,7 +77,7 @@ test("সব command load হয়, দরকারিগুলো আছে", 
   assert.ok(cats.has("group") && cats.has("economy") && cats.has("media"));
 });
 
-test("handler: /ping-এ reply যায়, অজানা command-এ চুপ", async () => {
+test("handler: /ping-এ reply যায়, অজানা command-এ GoatBot suggestion", async () => {
   const commands = await loadCommands();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wa-bot-"));
   const store = new Store(dir);
@@ -101,7 +101,7 @@ test("handler: /ping-এ reply যায়, অজানা command-এ চু�
     store,
     startedAt: Date.now(),
   });
-  assert.equal(sent.length, 0);
+  assert.ok(sent.some((s) => String(s.content.text).includes("Command Not Found")));
 });
 
 test("handler: anti-link on থাকলে non-admin-এর link delete হয়", async () => {

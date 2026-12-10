@@ -76,3 +76,26 @@ export function uptimeText(startedAt = Date.now()) {
   const s = sec % 60;
   return `${h}h ${m}m ${s}s`;
 }
+
+// GoatBot-Pro commandNotFound suggestion: Levenshtein + substring bonus,
+// সেরা score-এর +1-এর মধ্যে top 3টা "› {prefix}{cmd}" line
+export function commandSuggestions(input, allCommands, prefix) {
+  const leven = (a, b) => {
+    const dp = Array.from({ length: a.length + 1 }, (_, i) =>
+      Array.from({ length: b.length + 1 }, (_, j) => i || j));
+    for (let i = 1; i <= a.length; i++)
+      for (let j = 1; j <= b.length; j++)
+        dp[i][j] = a[i - 1] === b[j - 1] ? dp[i - 1][j - 1]
+          : 1 + Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]);
+    return dp[a.length][b.length];
+  };
+  const inp = String(input || "").toLowerCase();
+  const scored = [...allCommands].map((cmd) => {
+    const c = String(cmd).toLowerCase();
+    const bonus = inp.includes(c) || c.includes(inp) ? -100 : 0;
+    return { cmd: c, score: leven(inp, c) + bonus };
+  }).sort((a, b) => a.score - b.score);
+  if (!scored.length) return [];
+  const best = scored[0].score;
+  return scored.filter((s) => s.score <= best + 1).slice(0, 3).map((s) => `› ${prefix}${s.cmd}`);
+}

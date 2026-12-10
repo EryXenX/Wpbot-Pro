@@ -46,12 +46,14 @@ export async function loadGoatFile(file) {
 
 // একটা ফোল্ডারের সব GoatBot ফাইল load করে। একটা fail হলে বাকিগুলো চলবে,
 // fail-এর list ফেরত আসবে (চুপচাপ বাদ না)।
-export async function loadGoatDir(dir) {
+export async function loadGoatDir(dir, { ignore } = {}) {
+  const ignoreSet = ignore instanceof Set ? ignore : new Set();
   const loaded = [];
   const errors = [];
   if (!fs.existsSync(dir)) return { loaded, errors };
   for (const file of fs.readdirSync(dir).sort()) {
     if (!file.endsWith(".js") || file.endsWith(".eg.js")) continue;
+    if (ignoreSet.has(file.slice(0, -3).toLowerCase())) continue; // autoLoadScripts ignore list
     const full = path.join(dir, file);
     try {
       const mod = await loadGoatFile(full);

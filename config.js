@@ -45,6 +45,8 @@ export const config = {
   language: process.env.LANGUAGE || c.language || "en",
   timeZone: c.timeZone || "Asia/Dhaka",
   antiInbox: bool(process.env.ANTI_INBOX, !!c.antiInbox),
+  autoseen: c.autoseen || { enable: true },
+  events: c.events || { antileave: true, checkwarn: true, logsbot: true },
   enableTypingIndicator: c.enableTypingIndicator !== false,
   humanizer: c.humanizer || { enable: true, delayMs: 1200, delayJitterMs: 1800, cooldownMs: 5500, perCommand: true, maxPerMinute: 20 },
   antiBan: c.antiBan || { enable: true },

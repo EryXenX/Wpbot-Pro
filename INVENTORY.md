@@ -54,3 +54,45 @@ GoatBot-Pro repo-র config.json-এ আসল credential (MongoDB URI, Gmail
 client secret, reCAPTCHA secret) public-এ আছে। এই project-এ কোনোটাই
 copy করা হয়নি — সব secret env দিয়ে দিতে হয়। ওই credential-গুলো
 rotate করে ফেলা ভালো, কারণ public repo থেকে যে কেউ নিতে পারে।
+
+## Handler behavior audit (2026-12-11, GoatBot-Pro bot/handler/handlerEvents.js + handlerAction.js ধরে)
+
+| Behavior | Status |
+|---|---|
+| prefix-only → `𝗛𝗲𝘆! I'm alive` exact template | ✅ handler + lang `handlerEvents.prefixOnly` |
+| command not found → Levenshtein suggestion top 3 exact template | ✅ native + compat command মিলিয়ে |
+| user/thread banned, onlyAdminBox, adminOnly — exact template, GoatBot order-এ (notFound-এর আগে) | ✅ |
+| role 1/2 message exact (`onlyAdmin`/`onlyAdminBot2`), onReply/onReaction variant সহ | ✅ |
+| countDown (default 1s) waiting message exact, সফল run-এর পর timestamp | ✅ |
+| errorOccurred 1–7 exact template (time, cmd, stack 5 line) | ✅ |
+| cannotFindCommand(Name) onReply/onReaction | ✅ |
+| SyntaxError exact template | ✅ |
+| onChat/onFirstChat role-object check, handler-return-এ banned gate | ✅ |
+| onAnyEvent | ✅ (আগে ছিল না, যোগ হয়েছে) |
+| onEvent group update (log:thread-name/description) | ✅ groups.update wiring |
+| per-thread prefix/lang/hideNotiMessage/setRole/aliases | ✅ |
+| analytics count (globalData) | ✅ |
+| handlerCheckData: প্রথম message-এ user/thread record তৈরি | ✅ |
+| autoseen markAsRead | ✅ config `autoseen.enable` default true |
+| reactUnsend | ✅ আগের থেকেই |
+| antiInbox silent, whiteList silent | ✅ |
+| welcome/leave default | native welcome setting on থাকলে; GoatBot-এরটা scripts/events ফাইল দিয়ে (drop-in চলে) |
+| presence/typ/read_receipt hook | GoatBot-এও খালি placeholder — WhatsApp-এ equivalent নাই |
+| E2EE thread special-case | impossible/লাগে না — WhatsApp নিজেই E2EE |
+| scripts/events default: antileave/checkwarn/logsbot/autoUpdateInfoThread/welcome custom text+bot-added | ✅ native handler-এ (config `events.*` toggle) |
+| welcome canvas card | ❌ নাই — plain text + mention (avatar canvas বাকি) |
+| languages ar/hi/tl/vi + cmds/events sub-lang | ❌ শুধু en/bn; compat getLang command-এর নিজের langs পড়ে |
+| scripts/cmds 163টা native equivalent | ❌ native 13টা; বাকিগুলা drop-in compat-এ চলবে (FB-only বাদে) |
+
+## System audit (config/index/dashboard/database/utils) — 2026-12-11
+
+- 🔴 Fixed: index.js `pino` import missing ছিল (start-এ crash হতো) → import যোগ।
+- Fixed: `bot/custom.js` hook (start-এ load), `.bot.pid` double-instance lock, daily backup তৈরি (`data/backup-<date>-db.json` + goatbot-data) + restoreBackup দুটোই restore করে, keepAlive `RENDER_EXTERNAL_HOSTNAME`, autoUptime env URL (API_SERVER_EXTERNAL/REPL_*), configCommands `envGlobal.goatbotApikey/weatherApiKey` placeholder।
+- Partial/No (honest): supervisor child-spawn/restart-budget নাই (pid lock + host restart-এর উপর নির্ভর), `EryXenX.js` stub (bootstrap index.js-এ), `utils.js` GoatBot 30k library-র বেশিরভাগ নাই (compat global.utils শুধু getPrefix/log/splitPage, drive throw), dashboard register/login/verifyfbid/views নাই (token status equivalent), database per-model controller নাই (blob KV persist), `func/colors|prism` ও logger loading/logColor নাই, updater apply করে না (update.js git pull করে), dead config keys: dashBoard.expireVerifyCode, serverUptime.socket.*, database.autoSyncWhenStart/autoRefreshThreadInfoFirstTime/uriMongodb (URI env-only), autoLoadScripts.ignoreCmds/ignoreEvents, autoReloginWhenChangeAccount, autoRestartWhenListenError, optionsWa.autoMarkRead/selfListenEvent, restartListen.delayAfterStopListening, logEvents sub-keys, notiWhenListenError config token values (env-only)।
+- Audit limit: GitHub connector 429-এর কারণে bot/login/*, dashboard sub-file, database controller/models, logger/*, updater.js upstream content পড়া হয়নি — নাম/size/config-key ভিত্তিতে বিচার, behavior unverified।
+
+## Run 2026-12-11 02:30 (Asia/Dhaka)
+- ✅ `func/goat-utils.js` নতুন: global.utils expansion (getTime timeZone সহ, convertTime, randomString/Number, removeVietnameseTones, isURL, formatNumber, sleep, escapeRegex, getStreamFromURL/downloadFile, splitPage) — নিজে লেখা equivalent, upstream copy না।
+- ✅ Dead config wired: `autoLoadScripts.ignoreCmds/ignoreEvents` (filename বা command name, string/array), `optionsWa.autoMarkRead` (autoseen-এর বিকল্প), `logEvents` sub-key gate (message/event/message_reaction + disableAll)।
+- ✅ Bug fix: `goat.load()` reload-এ commands/eventCommands clear করে — deleted/ignored command আর থেকে যায় না।
+- Test: 39/39 pass (নতুন 3টা), syntax OK। Push/login হয়নি। বাকি বড় gap: welcome canvas card, ar/hi/tl/vi lang, native cmds বাড়ানো, utils-এর বাকি অংশ (drive ইত্যাদি impossible/throw)।

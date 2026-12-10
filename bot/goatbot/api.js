@@ -223,6 +223,6 @@ export function makeMessage(ctx, event, cmd) {
     unsend: (messageID) => api.unsendMessage(messageID || event.messageID),
     reaction: (emoji, messageID) => api.setMessageReaction(emoji, messageID || event.messageID),
     err: (error) => api.sendMessage(`❌ ${error?.message || error}`, event.threadID, event.messageID),
-    SyntaxError: () => api.sendMessage(guide(), event.threadID, event.messageID),
+    SyntaxError: () => api.sendMessage(ctx.syntaxText || guide(), event.threadID, event.messageID),
   };
 }
