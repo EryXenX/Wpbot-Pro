@@ -1,0 +1,14 @@
+# WhatsApp bot language file — GoatBot-Pro .lang format: key=text with %1 %2 placeholders
+handler.commandNotFound=Command "%1" not found. Type %2help to see all commands.
+handler.adminOnly=Only bot admins can use the bot right now.
+handler.needRole=You need role %1 to use this command.
+handler.cooldown=Please wait %1 seconds before using this command again.
+handler.userBanned=You are banned from using this bot.
+handler.threadBanned=This group is banned from using this bot.
+handler.rateLimited=Too fast! Please slow down a bit.
+login.online=%1 is online! Prefix: %2
+login.loggedOut=Logged out or banned (status %1). Bot stopped — check the account, then delete the session folder and login again.
+login.reconnecting=Connection closed (status %1), reconnecting in %2s (try %3/%4)...
+welcome.message=Welcome @%1 to %2!
+goodbye.message=@%1 left the group.
+antilink.warn=@%1, links are not allowed in this group (anti-link is on).

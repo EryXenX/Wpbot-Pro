@@ -1,0 +1,14 @@
+# WhatsApp bot language file (Bangla) — GoatBot-Pro .lang format
+handler.commandNotFound="%1" command নাই। সব command দেখতে %2help লিখো।
+handler.adminOnly=এখন শুধু bot admin-রাই bot ব্যবহার করতে পারবে।
+handler.needRole=এই command চালাতে role %1 লাগবে।
+handler.cooldown=আবার চালানোর আগে %1 সেকেন্ড অপেক্ষা করো।
+handler.userBanned=তুমি এই bot থেকে banned।
+handler.threadBanned=এই group bot থেকে banned।
+handler.rateLimited=খুব দ্রুত হচ্ছে! একটু আস্তে করো।
+login.online=%1 online! Prefix: %2
+login.loggedOut=Logout/ban হয়েছে (status %1)। Bot বন্ধ — account check করে session ফোল্ডার মুছে আবার login করো।
+login.reconnecting=Connection বন্ধ (status %1), %2s পরে reconnect (try %3/%4)...
+welcome.message=স্বাগতম @%1, %2-এ!
+goodbye.message=@%1 group ছেড়ে গেছে।
+antilink.warn=@%1, এই group-এ link পাঠানো নিষেধ (anti-link on)।

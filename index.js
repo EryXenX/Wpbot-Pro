@@ -1,0 +1,236 @@
+// WhatsApp Bot — GoatBot-Pro-এর সব system WhatsApp equivalent সহ (Baileys)।
+// চালানো: npm start → QR scan বা pairing code (config.json / env)।
+// ⚠️ Unofficial bot: anti-ban layer আছে, তবু 100% ban-free guarantee সম্ভব না।
+
+import makeWASocket, {
+  useMultiFileAuthState,
+  DisconnectReason,
+  fetchLatestBaileysVersion,
+  Browsers,
+} from "@whiskeysockets/baileys";
+import pino from "pino";
+import qrcode from "qrcode-terminal";
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { config } from "./config.js";
+import { loadCommands } from "./src/commandLoader.js";
+import { handleMessage, handleGroupParticipants, handleReaction } from "./src/handler.js";
+import { Store } from "./src/lib/store.js";
+import { GoatBotCompat } from "./src/goatbot/index.js";
+import { AntiBan } from "./src/lib/antiban.js";
+import { createDatabase } from "./src/lib/database.js";
+import { startDashboard } from "./src/lib/dashboard.js";
+import { getLang } from "./src/lib/lang.js";
+import { HttpsProxyAgent } from "https-proxy-agent";
+
+const logger = pino({ level: config.logLevel });
+const startedAt = Date.now();
+let reconnectTries = 0;
+let dashboardStarted = false;
+let timersStarted = false;
+
+// session প্রথম কবে তৈরি — warmup mode-এর হিসাব
+function accountCreatedAt() {
+  try {
+    return fs.statSync(path.join(config.sessionDir, "creds.json")).birthtimeMs || null;
+  } catch {
+    return null;
+  }
+}
+
+async function notifyListenError(text) {
+  const n = config.notiWhenListenError || {};
+  try {
+    if (n.telegram?.enable && process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
+      await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHAT_ID, text }),
+      });
+    }
+    if (n.discordHook?.enable && process.env.DISCORD_WEBHOOK_URL) {
+      await fetch(process.env.DISCORD_WEBHOOK_URL, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ content: text }),
+      });
+    }
+  } catch (err) {
+    logger.warn({ err: String(err) }, "notiWhenListenError failed");
+  }
+}
+
+// autoRestart (ms বা cron "m h * * *"), keepAlive, autoUptime — GoatBot config অনুযায়ী
+function startTimers() {
+  if (timersStarted) return;
+  timersStarted = true;
+  const t = config.autoRestart?.time;
+  if (typeof t === "number" && t > 0) {
+    setTimeout(() => process.exit(0), t).unref?.();
+    logger.info({ ms: t }, "autoRestart scheduled");
+  } else if (typeof t === "string" && /^\S+ \S+ \* \* \*$/.test(t.trim())) {
+    const [m, h] = t.trim().split(/\s+/).map(Number);
+    const check = () => {
+      const now = new Date(new Date().toLocaleString("en-US", { timeZone: config.timeZone }));
+      if (now.getHours() === h && now.getMinutes() === m) process.exit(0);
+    };
+    setInterval(check, 30000).unref?.();
+    logger.info({ cron: t }, "autoRestart cron scheduled");
+  }
+  const ping = async (url) => {
+    try {
+      await fetch(url);
+    } catch {}
+  };
+  if (config.keepAlive?.enable) {
+    const url =
+      config.keepAlive.url ||
+      (process.env.RENDER_EXTERNAL_URL
+        ? process.env.RENDER_EXTERNAL_URL + (config.keepAlive.path || "/health")
+        : "");
+    if (url) setInterval(() => ping(url), (config.keepAlive.interval || 10) * 60000).unref?.();
+  }
+  if (config.autoUptime?.enable && config.autoUptime.url) {
+    setInterval(() => ping(config.autoUptime.url), (config.autoUptime.timeInterval || 180) * 1000).unref?.();
+  }
+}
+
+export async function start() {
+  const commands = await loadCommands();
+  if (!start._db) start._db = await createDatabase(config, logger);
+  const store = new Store(config.dataDir, start._db);
+  await store.initFromBackend();
+  if (!start._antiban)
+    start._antiban = new AntiBan(config, { accountCreatedAt: accountCreatedAt() || Date.now() });
+  const antiban = start._antiban;
+  if (!start._goat) {
+    start._goat = new GoatBotCompat({ dataDir: config.dataDir, logger, backend: start._db, antiban });
+    await start._goat.store.initFromBackend();
+    await start._goat.load();
+  }
+  const goat = start._goat;
+  if (!dashboardStarted) {
+    dashboardStarted = true;
+    startDashboard({ config, commands, startedAt, logger, getStatus: () => ({ warmup: antiban.inWarmup() }) });
+    startTimers();
+    if (config.autoLoadScripts?.enable) {
+      for (const dir of ["scripts/cmds", "scripts/events"]) {
+        try {
+          fs.watch(dir, { recursive: false }, async () => {
+            logger.info({ dir }, "autoLoadScripts: reload");
+            await goat.load().catch((e) => logger.warn({ err: String(e) }, "reload failed"));
+          });
+        } catch {}
+      }
+    }
+  }
+
+  const { state, saveCreds } = await useMultiFileAuthState(config.sessionDir);
+  const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
+  const agent = config.proxy ? new HttpsProxyAgent(config.proxy) : undefined;
+  const sock = makeWASocket({
+    version,
+    agent,
+    fetchAgent: agent,
+    auth: state,
+    logger: pino({ level: "silent" }),
+    printQRInTerminal: false,
+    browser: Browsers.ubuntu(config.raw?.whatsappAccount?.browserName || "Chrome"),
+    // সবসময় online না দেখানো = স্বাভাবিক আচরণ (anti-ban), config-এ বদলানো যায়
+    markOnlineOnConnect: !!config.optionsWa?.updatePresence,
+  });
+
+  if (config.pairingNumber && !sock.authState.creds.registered) {
+    const tryPair = async (n = 0) => {
+      try {
+        const code = await sock.requestPairingCode(config.pairingNumber);
+        console.log(`\n🔑 Pairing code: ${code}\nWhatsApp > Linked devices > Link with phone number-এ এই code দাও।\n`);
+      } catch (err) {
+        logger.error({ err: String(err) }, "pairing code failed");
+        if (n < 12) setTimeout(() => tryPair(n + 1), 5000);
+      }
+    };
+    setTimeout(() => tryPair(), 3000);
+  }
+
+  goat.setSock(sock);
+  sock.ev.on("creds.update", saveCreds);
+
+  // restartListen: নির্দিষ্ট সময় পরপর connection restart (default off)
+  if (config.restartListen?.enable) {
+    setTimeout(() => {
+      if (config.restartListen.logNoti) logger.info("restartListen: connection restart");
+      sock.end?.(new Error("restartListen"));
+    }, config.restartListen.timeRestart || 3600000).unref?.();
+  }
+
+  sock.ev.on("connection.update", (update) => {
+    const { connection, lastDisconnect, qr } = update;
+    if (qr && !config.pairingNumber) {
+      console.log("\n📱 WhatsApp দিয়ে এই QR scan করো (Linked devices):\n");
+      qrcode.generate(qr, { small: true });
+    }
+    if (connection === "open") {
+      reconnectTries = 0;
+      console.log(`✅ ${getLang("login.online", config.botName, config.prefix)} — ${config.prefix}menu লিখে test করো।`);
+      if (config.applyNickNameToProfile && config.nickNameBot) {
+        sock.updateProfileName(config.nickNameBot).catch(() => {});
+      }
+    }
+    if (connection === "close") {
+      const status = lastDisconnect?.error?.output?.statusCode;
+      logger.warn({ status }, "connection closed");
+      // 401 logout / 403 ban — reconnect storm না করে থামো (আবার চেষ্টা করলে ban আরো পাকা হয়)
+      if (status === DisconnectReason.loggedOut || status === 403 || status === 401) {
+        console.log(`❌ ${getLang("login.loggedOut", status)}`);
+        notifyListenError(`WhatsApp bot logged out/banned (status ${status})`);
+        process.exit(1);
+      }
+      if (!config.optionsWa?.autoReconnect && config.optionsWa?.autoReconnect !== undefined) return;
+      const max = config.optionsWa?.reconnectMaxRetries ?? 10;
+      if (reconnectTries >= max) {
+        console.log("❌ Reconnect limit শেষ — bot বন্ধ।");
+        notifyListenError("WhatsApp bot reconnect limit reached");
+        process.exit(1);
+      }
+      reconnectTries++;
+      // exponential backoff + jitter: 5s, 10s, 20s... সর্বোচ্চ 5min
+      const base = config.optionsWa?.reconnectBaseDelayMs || 5000;
+      const delay = Math.min(base * 2 ** (reconnectTries - 1), 300000) + Math.floor(Math.random() * 2000);
+      console.log(`🔄 ${getLang("login.reconnecting", status, Math.round(delay / 1000), reconnectTries, max)}`);
+      setTimeout(() => start().catch((e) => logger.error(e)), delay);
+    }
+  });
+
+  sock.ev.on("messages.upsert", async ({ messages, type }) => {
+    if (type !== "notify") return;
+    for (const msg of messages) {
+      await handleMessage({ sock, msg, commands, store, startedAt, logger, goat, antiban }).catch((err) =>
+        logger.error({ err: String(err) }, "handleMessage failed")
+      );
+    }
+  });
+
+  sock.ev.on("group-participants.update", async (update) => {
+    await handleGroupParticipants({ sock, update, store, logger, goat, antiban }).catch((err) =>
+      logger.error({ err: String(err) }, "welcome failed")
+    );
+  });
+
+  sock.ev.on("messages.reaction", async (reactions) => {
+    for (const reaction of reactions || []) {
+      await handleReaction({ sock, reaction, goat, logger }).catch((err) =>
+        logger.error({ err: String(err) }, "reaction failed"));
+    }
+  });
+
+  return sock;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  start().catch((err) => {
+    console.error("Bot start হয়নি:", err);
+    process.exit(1);
+  });
+}

@@ -1,0 +1,26 @@
+{
+  "dependencies": {
+    "@whiskeysockets/baileys": "^7.2.0",
+    "axios": "^1.22.0",
+    "fs-extra": "^11.4.1",
+    "https-proxy-agent": "^9.1.0",
+    "mongodb": "^7.10.0",
+    "pino": "^10.4.0",
+    "qrcode-terminal": "^0.12.0",
+    "sharp": "^0.34.0"
+  },
+  "description": "GoatBot-Pro style WhatsApp bot (Baileys) + GoatBot-Pro command/event compatibility layer (scripts/cmds, scripts/events)",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "license": "MIT",
+  "main": "index.js",
+  "name": "wpbot-pro",
+  "scripts": {
+    "check": "node --check index.js && node --check config.js && for f in src/*.js src/lib/*.js src/commands/*.js src/goatbot/*.js test/*.js; do node --check \"$f\" || exit 1; done && echo SYNTAX_OK",
+    "start": "node index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}
