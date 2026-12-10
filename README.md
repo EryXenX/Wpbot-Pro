@@ -1,138 +1,223 @@
-# WhatsApp Bot — GoatBot-Pro স্টাইল
+# Wpbot-Pro
 
-GoatBot-Pro-এর মতো prefix command system-ওয়ালা WhatsApp bot, [Baileys](https://github.com/WhiskeySockets/Baileys) দিয়ে বানানো। প্রতিটা command আলাদা ফাইলে (`src/commands/`), নতুন command যোগ করতে ওই ফোল্ডারে ফাইল রাখলেই auto-load হবে।
+![Version](https://img.shields.io/badge/Version-1.0.0-0E7C86?style=for-the-badge&logo=github&logoColor=white)
+![Node](https://img.shields.io/badge/Node.js-20%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
+![Base](https://img.shields.io/badge/Structure-GoatBot--Pro-0E7C86?style=for-the-badge&logo=github&logoColor=white)
+![Engine](https://img.shields.io/badge/Engine-Baileys%20(WhatsApp)-25D366?style=for-the-badge&logo=whatsapp&logoColor=white)
 
-## Feature
+---
+
+## ◈ About
+
+Assalamu Alaikum! **Wpbot-Pro** is a WhatsApp bot built in the exact
+structure of [**GoatBot-Pro**](https://github.com/EryXenX/GoatBot-Pro),
+rebuilt and maintained by **EryXenX (Mohammad Akash)**. Same folder layout,
+same `config.json`, same command/event system — the engine inside is
+WhatsApp ([Baileys](https://github.com/WhiskeySockets/Baileys)) instead of
+Facebook.
+
+| Feature | Description |
+| --- | --- |
+| 🔌 **GoatBot-Pro Compatible** | GoatBot-Pro-এর `scripts/cmds` + `scripts/events` ফাইল কোনো change ছাড়াই WhatsApp-এ চলে |
+| ⚙️ **Same Structure** | `bot/`, `database/`, `dashboard/`, `func/`, `languages/`, `logger/`, `scripts/` — GoatBot-Pro-র মতোই সাজানো |
+| 🌐 **Multi-Language** | `languages/en.lang`, `bn.lang` — `getLang` সহ |
+| 🗄️ **Database** | SQLite / JSON / MongoDB — `config.json`-এ `database.type` |
+| 🛡️ **Anti-Ban System** | Humanizer delay + typing, rate limit, cooldown, warmup, broadcast guard |
+| 🎨 **Group Commands** | kick/add/promote/demote, antilink, welcome, balance/daily, sticker |
+
+> ⚠️ For educational purposes only. এটা unofficial WhatsApp API — spam/abuse
+> করলে নম্বর suspend হতে পারে। Any misuse is solely the user's responsibility.
+
+---
+
+## ◈ Setup
+
+```bash
+git clone https://github.com/EryXenX/Wpbot-Pro.git
+cd Wpbot-Pro
+npm install
+node index.js
+```
+
+Terminal-এ QR আসবে → WhatsApp → **Linked devices** → **Link a device**
+দিয়ে scan করো। Login session `session/` ফোল্ডারে থাকে, restart-এ আবার
+QR লাগবে না।
+
+QR scan কঠিন হলে pairing code:
+
+```bash
+PAIRING_NUMBER=8801XXXXXXXXX npm start
+```
+
+Log-এ 8-digit code আসবে → WhatsApp → Linked devices →
+**Link with phone number**-এ বসাও।
+
+> `session/` হলো login secret — কখনো git-এ commit কোরো না।
+> `.githooks/pre-commit` এটা আটকায়:
+> `git config core.hooksPath .githooks`
+
+---
+
+## ◈ Running the Bot
+
+### 1. Add your admin number
+
+`config.json`-এ `adminBot`-এ নিজের WhatsApp নম্বর দাও (country code সহ,
+`+` ছাড়া), অথবা env `OWNER_NUMBERS=8801XXXXXXXXX`:
+
+```json
+"adminBot": ["8801XXXXXXXXX"]
+```
+
+### 2. Login
+
+QR scan অথবা pairing code (উপরে Setup দেখো)। কোনো cookie/password লাগে না।
+
+### 3. Deploy
+
+**Railway or a VPS** — দুটোই চলবে:
+
+```bash
+npm install
+node index.js
+```
+
+Railway-তে repo connect করলেই হবে (`railway.json` দেওয়া আছে)।
+**Volume জরুরি:** `/app/session` (আর চাইলে `/app/data`) mount না দিলে
+প্রতিবার redeploy-তে session মুছে আবার QR scan করতে হবে। Volume অনুযায়ী
+`SESSION_DIR=/app/session`, `DATA_DIR=/app/data` variable বসাও।
+
+---
+
+## ◈ Commands
 
 | Command | কাজ |
 |---|---|
 | `/menu`, `/help [command]` | সব command-এর list / একটার details |
 | `/ping` | Bot online কিনা + response time |
-| `/kick @user` | Group থেকে বের করা (admin only, mention/reply/নম্বর) |
+| `/kick @user` | Group থেকে বের করা (admin only) |
 | `/add 8801XXXXXXXXX` | Group-এ member যোগ (admin only) |
 | `/promote @user`, `/demote @user` | Admin বানানো / সরানো (admin only) |
 | `/antilink on\|off` | Link দিলে message delete + warn (admin only) |
-| `/welcome on\|off` | Join/leave-এ welcome/goodbye message (admin only) |
+| `/welcome on\|off` | Join/leave-এ welcome/goodbye (admin only) |
 | `/balance [@user]`, `/bal` | Coin balance |
-| `/daily` | প্রতিদিন free coin (24 ঘণ্টায় একবার, 100–500) |
+| `/daily` | প্রতিদিন free coin (24 ঘণ্টায় একবার) |
 | ছবিতে reply `/sticker` | ছবি থেকে WhatsApp sticker |
-| `/download <link>` | Download — এখন placeholder, আসল downloader পরে বসবে |
+| `/download <link>` | Download (placeholder) |
 
-Role system GoatBot-এর মতো: `0` = সবাই, `1` = group admin, `2` = bot owner।
+---
 
-## Local-এ চালানো
+## ◈ Command Structure
 
-```bash
-npm install
-OWNER_NUMBERS=8801XXXXXXXXX npm start
-```
+### GoatBot-Pro command (কোনো change ছাড়াই)
 
-Terminal-এ QR আসবে → WhatsApp → **Linked devices** → **Link a device** দিয়ে scan করো। Login session `session/` ফোল্ডারে থাকে, restart-এ আবার QR লাগবে না।
-
-QR scan কঠিন হলে pairing code: `PAIRING_NUMBER=8801XXXXXXXXX npm start` — log-এ 8-digit code আসবে, WhatsApp → Linked devices → **Link with phone number**-এ বসাও।
-
-## Setting (Environment Variable)
-
-| Variable | Default | কাজ |
-|---|---|---|
-| `PREFIX` | `/` | Command prefix |
-| `BOT_NAME` | `Wpbot-Pro` | Bot-এর নাম |
-| `OWNER_NUMBERS` | — | Owner নম্বর, comma দিয়ে একাধিক (country code সহ, `+` ছাড়া) |
-| `SESSION_DIR` | `./session` | WhatsApp login session-এর ফোল্ডার |
-| `DATA_DIR` | `./data` | Economy/group setting database (`db.json`) |
-| `PAIRING_NUMBER` | — | দিলে QR-এর বদলে pairing code |
-| `LOG_LEVEL` | `info` | Log level |
-
-## Railway-তে Deploy
-
-1. এই ফোল্ডারটা GitHub repo-তে push করো (অথবা Railway CLI দিয়ে deploy)।
-2. Railway → New Project → Deploy from GitHub repo সিলেক্ট করো। `railway.json` আছে, start command নিজে থেকেই `npm start` হবে।
-3. **Variables** ট্যাবে `OWNER_NUMBERS` (আর চাইলে `PREFIX`, `BOT_NAME`) বসাও।
-4. **Volume যোগ করো (জরুরি):** Service → Volumes → mount path `/app/session`। আরেকটা volume `/app/data`-তে দিলে economy balance-ও redeploy-তে টিকে থাকবে। Volume না দিলে প্রতিবার redeploy-তে session মুছে আবার QR scan করতে হবে।
-   - Volume-এর path অনুযায়ী `SESSION_DIR=/app/session`, `DATA_DIR=/app/data` variable বসাও।
-5. Deploy হলে **Logs**-এ QR আসবে — scan করো। QR log-এ পড়া কঠিন হলে `PAIRING_NUMBER` variable-এ নিজের নম্বর দিয়ে redeploy করো, log-এ pairing code আসবে।
-
-> ⚠️ এটা unofficial WhatsApp Web API (Baileys)। Spam/abuse করলে নম্বর ban হতে পারে — নিজের দায়িত্বে, পরিমিতভাবে ব্যবহার করো।
-
-## GoatBot-Pro-এর Command/Event সরাসরি চালানো
-
-GoatBot-Pro repo-র `scripts/cmds/` আর `scripts/events/` থেকে ফাইল
-**কোনো change ছাড়া** এই project-এর একই ফোল্ডারে copy করে restart দিলেই
-WhatsApp-এ চলবে — compatibility layer (`src/goatbot/`) GoatBot-এর
-`config`, `onStart/onChat/onEvent/onReply/onReaction/onLoad`,
+GoatBot-Pro repo-র `scripts/cmds/` আর `scripts/events/` থেকে ফাইল হুবহু
+এই project-এর একই ফোল্ডারে copy করে restart দিলেই WhatsApp-এ চলবে।
+Compatibility layer (`bot/goatbot/`) GoatBot-এর `config`,
+`onStart/onChat/onEvent/onReply/onReaction/onLoad`,
 `api/message/event/args`, `usersData/threadsData/globalData/getLang`
-সব WhatsApp (Baileys)-এ translate করে দেয়। Data থাকে
-`data/goatbot-data.json`-এ। একই নামের native command থাকলে
-GoatBot-এরটাই জিতবে।
+সব WhatsApp-এ translate করে দেয়।
 
 সৎ সীমা: Facebook-only জিনিস চলবে না — `api.getAppState()`,
 `getCookies()`, `changeAvatar()`, `graph.facebook.com` avatar,
 thread color/emoji/nickname (no-op)। `canvas` লাগে এমন command-এ
 আলাদা `npm install canvas` লাগবে; `axios`/`fs-extra` দেওয়া আছে।
-Load fail হলে bot চলবে, log-এ কারণসহ warning আসবে।
-
-## নতুন Command যোগ করা
-
-`src/commands/`-এ নতুন ফাইল বানাও, যেমন `hello.js`:
 
 ```js
-export default {
+module.exports = {
   config: {
-    name: "hello",
-    aliases: ["hi"],
-    category: "general",
-    description: "হ্যালো বলা",
-    usage: "hello",
-    role: 0,          // 0 সবাই, 1 group admin, 2 owner
-    groupOnly: false, // true হলে শুধু group-এ চলবে
+    name: "commandname",
+    version: "1.0.0",
+    author: "YourName",
+    countDown: 5,
+    role: 0,
+    shortDescription: "...",
+    category: "fun",
+    guide: "{prefix}commandname [args]"
   },
-  async run({ reply, args, sender, store }) {
-    return reply("হ্যালো ভাই! 👋");
+  onStart: async function ({ api, event, args, message, getLang }) {
+    message.reply("Hello!");
   },
+  onReply: async function ({ api, event, Reply, message }) {
+    if (event.senderID !== Reply.author) return;
+    message.reply(`You replied: ${event.body}`);
+  },
+  onChat: async function ({ api, event, message }) {
+    if (event.body === "hello") message.reply("hi!");
+  },
+  onEvent: async function ({ api, event, message }) {
+    if (event.logMessageType === "log:subscribe") message.reply("Welcome!");
+  }
 };
 ```
 
-Restart দিলেই `/hello` চলবে, `/menu`-তেও নিজে থেকে আসবে।
+### Native command
 
-## Test
+`bot/commands/`-এ নতুন ফাইল রাখলেই auto-load হবে:
 
-```bash
-npm test        # unit test — QR/login লাগে না
-npm run check   # সব ফাইলের syntax check
+```js
+export default {
+  config: { name: "hello", aliases: ["hi"], category: "general",
+            description: "হ্যালো বলা", usage: "hello", role: 0 },
+  async run({ reply }) { return reply("হ্যালো ভাই! 👋"); },
+};
 ```
 
-## Structure
+---
 
+## ◈ Permission Roles
+
+| Value | Who can use |
+| --- | --- |
+| `0` | Everyone |
+| `1` | Group admins only |
+| `2` | Bot admins only (`config.json`-এর `adminBot`) |
+
+---
+
+## ◈ API Reference
+
+```js
+message.reply("text")
+api.sendMessage("text", threadID)
+api.sendMessage({ body: "text", attachment }, threadID)
+api.setMessageReaction("✅", event.messageID)
+api.unsendMessage(messageID)
+api.getCurrentUserID()
+await api.getThreadInfo(threadID)
+await api.getUserInfo(userID)
+api.removeUserFromGroup(userID, threadID)
+api.addUserToGroup(userID, threadID)
 ```
-whatsapp-bot/
-├── index.js            # entry — connect, QR/pairing, reconnect, session persist
-├── config.js           # env থেকে সব setting
-├── railway.json        # Railway deploy config
-├── Procfile
-├── scripts/
-│   ├── cmds/           # GoatBot-Pro command ফাইল হুবহু এখানে রাখো
-│   └── events/         # GoatBot-Pro event ফাইল হুবহু এখানে রাখো
-├── src/
-│   ├── goatbot/        # GoatBot-Pro compatibility layer
-│   ├── handler.js      # anti-link + command dispatch + welcome
-│   ├── commandLoader.js
-│   ├── commands/       # একটা command = একটা ফাইল
-│   └── lib/            # store (JSON db), utils, target resolver
-├── session/            # WhatsApp login (git-এ যাবে না)
-└── data/               # db.json — balance, group setting (git-এ যাবে না)
+
+## ◈ onReply Pattern
+
+```js
+const sent = await message.reply("What's your name?");
+global.GoatBot.onReply.set(sent.messageID, {
+  commandName: "mycommand", messageID: sent.messageID,
+  author: event.senderID, step: 1
+});
 ```
 
-## GoatBot-Pro-এর সব System (config.json)
+## ◈ Event Types
 
-এখন GoatBot-Pro-এর মতোই `config.json` + `configCommands.json` আছে —
-কোন system ported/equivalent/impossible তার পুরো list `INVENTORY.md`-তে।
-মূল field-গুলো:
+```js
+switch (event.logMessageType) {
+  case "log:subscribe":    // member join
+  case "log:unsubscribe":  // member leave
+}
+```
+
+---
+
+## ◈ config.json Key Options
 
 | Field | কাজ |
 |---|---|
-| `prefix`, `nickNameBot`, `language` | prefix, bot-এর নাম, ভাষা (`languages/en.lang` / `bn.lang`) |
+| `prefix`, `nickNameBot`, `language` | prefix (`/`), bot-এর নাম, ভাষা (`en`/`bn`) |
 | `adminBot` | owner নম্বর list (env `OWNER_NUMBERS` override করে) |
-| `humanizer` | reply-এর আগে typing + random delay, command cooldown, per-minute cap |
+| `humanizer` | reply-এর আগে typing + random delay, cooldown, per-minute cap |
 | `antiBan` | rate limit, duplicate/broadcast guard, warmup, first-contact guard |
 | `noPrefix`, `adminOnly`, `whiteListMode(Thread)`, `antiInbox` | কে কোথায় bot ব্যবহার করতে পারবে |
 | `reactUnsend` | 😡/🤬 react দিলে message delete |
@@ -146,31 +231,70 @@ whatsapp-bot/
 | `notiWhenListenError` | connection error-এ Telegram/Discord notification (env token) |
 
 Secret (MongoDB URI, dashboard token, telegram token) **কখনো config-এ
-লিখো না** — env variable-এ দাও (`.env.example` দেখো)।
+লিখো না** — env variable-এ দাও (`.env.example` দেখো)। কোন system
+ported/equivalent/impossible তার পুরো list `INVENTORY.md`-তে।
 
-## ⚠️ Anti-Ban নিয়ম (account suspend এড়াতে)
+---
 
-সৎ কথা: এটা unofficial WhatsApp API — **100% ban-free guarantee সম্ভব না**।
-Bot-এ humanizer + anti-ban layer default on আছে (typing সহ random delay,
-rate limit, cooldown, একই message বারবার/broadcast block, নতুন account-এ
-warmup, অচেনা নম্বরে আগে message না পাঠানো, reconnect backoff, 401/403-এ
-থামা)। তবু এই কাজগুলো করলে ban risk অনেক বাড়ে:
+## ◈ Command Anti-Spam (Humanizer) + Anti-Ban
 
-- নতুন/সদ্য খোলা নম্বরে সাথে সাথে অনেক group-এ bot চালানো
-- একই message অনেক chat-এ পাঠানো (broadcast/notification command)
-- অচেনা নম্বরে নিজে থেকে message পাঠানো
-- humanizer/antiBan বন্ধ করে instant reply, বা limit বাড়িয়ে দেওয়া
-- বারবার logout/login, session মুছে আবার pairing করা
-- অনেক group-এ join করে সাথে সাথে command spam
-- অন্যের report/block খাওয়া — কেউ report করলেই risk বাড়ে
+প্রতিটা command reply humanizer দিয়ে যায় — typing indicator সহ random
+delay, একই command-এর cooldown, per-minute cap। সাথে anti-ban layer:
+per-user/group/global rate limit, একই message বারবার/broadcast block,
+নতুন account-এ 3 দিনের warmup, অচেনা নম্বরে আগে message না পাঠানো,
+reconnect backoff, 401/403 (logout/ban)-এ থামা। সব `config.json`-এ
+tunable, default safe।
 
-নিরাপদ ব্যবহার: পুরনো, স্বাভাবিকভাবে ব্যবহৃত নম্বর; প্রথম কয়েকদিন অল্প
-group-এ অল্প ব্যবহার (warmup); শুধু reply, broadcast না; limit default-ই রাখো।
+সৎ কথা: unofficial API-তে **100% ban-free guarantee সম্ভব না**। এই
+কাজগুলো করলে ban risk অনেক বাড়ে: নতুন নম্বরে সাথে সাথে অনেক group,
+broadcast, অচেনা নম্বরে message, humanizer/antiBan বন্ধ করা, বারবার
+logout/login। নিরাপদ ব্যবহার: পুরনো নম্বর, অল্প group দিয়ে শুরু,
+শুধু reply, limit default-ই রাখো।
 
-### Account suspend হলে
+Account suspend হলে WhatsApp-এর **Request review** চাপ দাও (বেশিরভাগ
+review 24 ঘণ্টার মধ্যে হয়), review চলাকালে bot বন্ধ রাখো।
 
-WhatsApp-এর **Request review** button চাপ দাও — বেশিরভাগ review 24
-ঘণ্টার মধ্যে হয়। Review চলাকালে বারবার login/reconnect চেষ্টা কোরো না,
-bot বন্ধ রাখো। Account ফিরলে session ফোল্ডার মুছে নতুন করে login করে
-warmup মেনে আস্তে আস্তে চালু করো। বারবার suspend হলে ওই নম্বরে bot
-আর না চালানোই ভালো।
+---
+
+## ◈ Structure
+
+```
+Wpbot-Pro/
+├── bot/                  # handler, commandLoader, commands/, goatbot/ compat layer
+├── dashboard/            # status dashboard
+├── data/                 # runtime data (git-এ যাবে না)
+├── database/             # sqlite/json/mongodb backend + store
+├── func/                 # utils, target, lang, antiban
+├── languages/            # en.lang, bn.lang
+├── logger/               # pino logger
+├── scripts/
+│   ├── cmds/             # GoatBot-Pro command ফাইল হুবহু এখানে রাখো
+│   └── events/           # GoatBot-Pro event ফাইল হুবহু এখানে রাখো
+├── .githooks/            # session/.env commit আটকায়
+├── config.json           # সব setting
+├── configCommands.json   # commandBanned, envGlobal/Commands/Events
+├── config.js             # config loader (env override)
+├── index.js              # entry — login (QR/pairing), reconnect
+├── utils.js              # func/utils.js re-export
+├── EryXenX.js            # author/project credit
+├── versions.json
+├── update.js / updater.js / restoreBackup.js
+├── Dockerfile / Procfile / railway.json
+├── INVENTORY.md          # GoatBot-Pro system → Wpbot-Pro status
+└── session/              # WhatsApp login (git-এ যাবে না)
+```
+
+## ◈ Test
+
+```bash
+npm test        # unit test — QR/login লাগে না
+npm run check   # সব ফাইলের syntax check
+```
+
+---
+
+## ◈ Credit
+
+- **EryXenX (Mohammad Akash)** — Wpbot-Pro, GoatBot-Pro
+- Structure & command system: [GoatBot-Pro](https://github.com/EryXenX/GoatBot-Pro) / Goat Bot V2 by ntkhang03
+- WhatsApp engine: [Baileys](https://github.com/WhiskeySockets/Baileys)

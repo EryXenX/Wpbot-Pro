@@ -10,7 +10,7 @@ GoatBot-Pro (EryXenX/GoatBot-Pro) এর প্রতিটা system-এর sta
 | configCommands.json (commandBanned, envGlobal/Commands/Events) | ported | `configCommands.json`, handler + compat layer-এ wired |
 | prefix, nickNameBot | ported | config.json; nickname profile-এ বসানো optional (`applyNickNameToProfile`) |
 | adminBot | ported | WhatsApp owner নম্বর list (env OWNER_NUMBERS override) |
-| humanizer (delay/typing/cooldown/maxPerMinute) | ported+ | `src/lib/antiban.js` — jitter সহ random delay |
+| humanizer (delay/typing/cooldown/maxPerMinute) | ported+ | `func/antiban.js` — jitter সহ random delay |
 | anti-ban (নতুন, GoatBot-এ ছিল না এভাবে) | equivalent | rate limit user/group/global, duplicate/broadcast guard, warmup, first-contact guard, send queue |
 | noPrefix (admin prefix ছাড়া) | ported | handler |
 | adminOnly + ignoreCommand | ported | handler |
@@ -19,11 +19,11 @@ GoatBot-Pro (EryXenX/GoatBot-Pro) এর প্রতিটা system-এর sta
 | reactUnsend | ported | reaction-এ message delete |
 | hideNotiMessage | ported | handler notification hide |
 | logEvents | ported | message log on/off |
-| language + languages/*.lang | ported | `languages/en.lang`, `bn.lang`, `src/lib/lang.js` getLang %1 |
+| language + languages/*.lang | ported | `languages/en.lang`, `bn.lang`, `func/lang.js` getLang %1 |
 | languages/cmds/*.js, events/*.js (per-command lang) | equivalent | compat layer-এর getLang command-এর নিজের `langs` থেকে পড়ে |
-| database type sqlite/mongodb (+json) | ported | `src/lib/database.js` — node:sqlite / আসল mongodb driver (env MONGODB_URI) / JSON |
-| database controller usersData/threadsData/globalData/dashBoardData | ported | `src/goatbot/data.js`, backend-এ persist |
-| bot/handler (onStart/onChat/onEvent/onReply/onReaction/onFirstChat, role, countDown, aliases) | ported | `src/handler.js` + `src/goatbot/` compat layer |
+| database type sqlite/mongodb (+json) | ported | `database/database.js` — node:sqlite / আসল mongodb driver (env MONGODB_URI) / JSON |
+| database controller usersData/threadsData/globalData/dashBoardData | ported | `bot/goatbot/data.js`, backend-এ persist |
+| bot/handler (onStart/onChat/onEvent/onReply/onReaction/onFirstChat, role, countDown, aliases) | ported | `bot/handler.js` + `bot/goatbot/` compat layer |
 | bot/login/login.js (cookie/token/password/2FA) | equivalent | QR + pairing code, session persist (`session/`) |
 | optionsFca.selfListen/selfListenEvent | ported | `optionsWa.selfListen` (default true — group-এ owner command) |
 | optionsFca.updatePresence/listenTyping/autoMarkDelivery | equivalent | `optionsWa.updatePresence` (default false, anti-ban), autoMarkRead |

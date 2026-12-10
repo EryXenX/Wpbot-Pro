@@ -1,0 +1,6 @@
+#!/bin/sh
+# session/ বা .env commit আটকাও — WhatsApp login session কখনো git-এ যাবে না।
+if git diff --cached --name-only | grep -qE '^(session/|\.env$)'; then
+  echo "❌ session/ বা .env commit করা যাবে না (login session secret)."
+  exit 1
+fi

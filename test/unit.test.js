@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { parseCommand, hasLink, getText, toJid } from "../src/lib/utils.js";
-import { Store, DAY_MS } from "../src/lib/store.js";
-import { loadCommands, listByCategory } from "../src/commandLoader.js";
-import { handleMessage } from "../src/handler.js";
+import { parseCommand, hasLink, getText, toJid } from "../func/utils.js";
+import { Store, DAY_MS } from "../database/store.js";
+import { loadCommands, listByCategory } from "../bot/commandLoader.js";
+import { handleMessage } from "../bot/handler.js";
 
 test("parseCommand prefix দিয়ে নাম+args বের করে", () => {
   assert.deepEqual(parseCommand("/kick @user spam", "/"), {

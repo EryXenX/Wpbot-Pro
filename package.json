@@ -9,7 +9,7 @@
     "qrcode-terminal": "^0.12.0",
     "sharp": "^0.34.0"
   },
-  "description": "GoatBot-Pro style WhatsApp bot (Baileys) + GoatBot-Pro command/event compatibility layer (scripts/cmds, scripts/events)",
+  "description": "Wpbot-Pro — WhatsApp bot in GoatBot-Pro structure (Baileys), GoatBot-Pro command/event compatible",
   "engines": {
     "node": ">=20.0.0"
   },
@@ -17,7 +17,7 @@
   "main": "index.js",
   "name": "wpbot-pro",
   "scripts": {
-    "check": "node --check index.js && node --check config.js && for f in src/*.js src/lib/*.js src/commands/*.js src/goatbot/*.js test/*.js; do node --check \"$f\" || exit 1; done && echo SYNTAX_OK",
+    "check": "node --check index.js && node --check config.js && node --check utils.js && node --check EryXenX.js && node --check update.js && node --check updater.js && node --check restoreBackup.js && for f in bot/*.js bot/commands/*.js bot/goatbot/*.js func/*.js database/*.js dashboard/*.js logger/*.js test/*.js; do node --check \"$f\" || exit 1; done && echo SYNTAX_OK",
     "start": "node index.js",
     "test": "node --test test/*.test.js"
   },

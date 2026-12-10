@@ -10,7 +10,7 @@ GoatBot-Pro-এর `scripts/cmds/` থেকে যেকোনো `.js` ফা�
 `role`, `prefix`, `commandName`, `envCommands/envEvents/envGlobal`।
 `global.GoatBot.onReply.set(...)` / `onReaction.set(...)`-ও কাজ করে।
 
-একই নামের native command (`src/commands/`) থাকলে এখানকারটাই জিতবে।
+একই নামের native command (`bot/commands/`) থাকলে এখানকারটাই জিতবে।
 `.eg.js` ফাইল GoatBot-এর মতোই skip হয়। Load fail হলে bot বন্ধ হবে না,
 log-এ কারণসহ warning আসবে।
 

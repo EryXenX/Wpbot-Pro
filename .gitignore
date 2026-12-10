@@ -1,4 +1,5 @@
 session/
+session-expired-*/
 data/
 node_modules/
 .env

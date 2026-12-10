@@ -5,11 +5,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { config } from "../config.js";
-import { parseLang, getLang } from "../src/lib/lang.js";
-import { JsonBackend, SqliteBackend, createDatabase } from "../src/lib/database.js";
-import { AntiBan } from "../src/lib/antiban.js";
-import { handleMessage } from "../src/handler.js";
-import { Store } from "../src/lib/store.js";
+import { parseLang, getLang } from "../func/lang.js";
+import { JsonBackend, SqliteBackend, createDatabase } from "../database/database.js";
+import { AntiBan } from "../func/antiban.js";
+import { handleMessage } from "../bot/handler.js";
+import { Store } from "../database/store.js";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "wa-bot-"));
 

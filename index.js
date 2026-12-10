@@ -8,23 +8,23 @@ import makeWASocket, {
   fetchLatestBaileysVersion,
   Browsers,
 } from "@whiskeysockets/baileys";
-import pino from "pino";
 import qrcode from "qrcode-terminal";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { config } from "./config.js";
-import { loadCommands } from "./src/commandLoader.js";
-import { handleMessage, handleGroupParticipants, handleReaction } from "./src/handler.js";
-import { Store } from "./src/lib/store.js";
-import { GoatBotCompat } from "./src/goatbot/index.js";
-import { AntiBan } from "./src/lib/antiban.js";
-import { createDatabase } from "./src/lib/database.js";
-import { startDashboard } from "./src/lib/dashboard.js";
-import { getLang } from "./src/lib/lang.js";
+import { loadCommands } from "./bot/commandLoader.js";
+import { handleMessage, handleGroupParticipants, handleReaction } from "./bot/handler.js";
+import { Store } from "./database/store.js";
+import { GoatBotCompat } from "./bot/goatbot/index.js";
+import { AntiBan } from "./func/antiban.js";
+import { createDatabase } from "./database/database.js";
+import { startDashboard } from "./dashboard/dashboard.js";
+import { getLang } from "./func/lang.js";
+import { createLogger } from "./logger/logger.js";
 import { HttpsProxyAgent } from "https-proxy-agent";
 
-const logger = pino({ level: config.logLevel });
+const logger = createLogger(config.logLevel);
 const startedAt = Date.now();
 let reconnectTries = 0;
 let dashboardStarted = false;
