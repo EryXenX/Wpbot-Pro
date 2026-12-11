@@ -21,15 +21,35 @@ export function parseLang(text) {
   return out;
 }
 
+// thread data থেকে আসা code সরাসরি path-এ বসে — traversal আটকাতে শুধু
+// ISO-ধাঁচের code (en, bn, ar, hi, tl, vi, pt-br) গ্রহণ, বাকি সব en fallback
+export function normalizeLangCode(code) {
+  const c = String(code || "").trim().toLowerCase();
+  return /^[a-z]{2,3}(-[a-z]{2})?$/.test(c) ? c : null;
+}
+
+export function availableLanguages() {
+  try {
+    return fs.readdirSync(langDir)
+      .filter((f) => f.endsWith(".lang"))
+      .map((f) => f.slice(0, -5))
+      .sort();
+  } catch {
+    return ["en"];
+  }
+}
+
 export function loadLang(code) {
-  if (cache.has(code)) return cache.get(code);
+  const safe = normalizeLangCode(code);
+  if (!safe) return {};
+  if (cache.has(safe)) return cache.get(safe);
   let data = {};
   try {
-    data = parseLang(fs.readFileSync(path.join(langDir, `${code}.lang`), "utf8"));
+    data = parseLang(fs.readFileSync(path.join(langDir, `${safe}.lang`), "utf8"));
   } catch {
     data = {};
   }
-  cache.set(code, data);
+  cache.set(safe, data);
   return data;
 }
 

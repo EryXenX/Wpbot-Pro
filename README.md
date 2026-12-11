@@ -36,8 +36,12 @@ Facebook.
 git clone https://github.com/EryXenX/Wpbot-Pro.git
 cd Wpbot-Pro
 npm install
-node index.js
+npm start
 ```
+
+`npm start` = supervisor (`EryXenX.js`) দিয়ে চালু: crash/autoRestart-এ
+নিজে restart, logout/ban (401/403) হলে থেমে যায় (restart করলে ban পাকা হয়)।
+Supervisor ছাড়া সরাসরি: `node index.js`।
 
 Terminal-এ QR আসবে → WhatsApp → **Linked devices** → **Link a device**
 দিয়ে scan করো। Login session `session/` ফোল্ডারে থাকে, restart-এ আবার
@@ -103,6 +107,10 @@ Railway-তে repo connect করলেই হবে (`railway.json` দেও�
 | `/balance [@user]`, `/bal` | Coin balance |
 | `/daily` | প্রতিদিন free coin (24 ঘণ্টায় একবার) |
 | ছবিতে reply `/sticker` | ছবি থেকে WhatsApp sticker |
+| `/pp [@user]`, `/pp group` | Profile picture (privacy থাকলে পাওয়া যাবে না) |
+| `/uid [@user]`, `/tid` | WhatsApp নম্বর/JID, chat/group ID |
+| `/groupinfo`, `/boxinfo` | Group-এর তথ্য ও admin list |
+| `/out confirm` | Bot group ছেড়ে যাবে (admin only) |
 | `/download <link>` | Download (placeholder) |
 
 ---
@@ -223,10 +231,10 @@ switch (event.logMessageType) {
 | `reactUnsend` | 😡/🤬 react দিলে message delete |
 | `database.type` | `sqlite` (default) / `json` / `mongodb` (env `MONGODB_URI`) |
 | `dashBoard` | status dashboard — env `DASHBOARD_TOKEN` লাগবে |
-| `serverUptime`, `keepAlive`, `autoUptime` | `/health` endpoint + নিজেকে ping |
+| `serverUptime`, `keepAlive`, `autoUptime` | `/health` endpoint + নিজেকে ping; `serverUptime.socket` = SSE channel `/uptime/<channelName>` (token env `UPTIME_SOCKET_TOKEN`) |
 | `autoRestart` | ms বা cron (`0 0 * * *`) |
 | `autoLoadScripts` | scripts edit করলে auto reload |
-| `optionsWa.selfListen` | নিজের নম্বর থেকে group-এ command চলবে কিনা |
+| `optionsWa.selfListen` / `selfListenEvent` | নিজের নম্বর থেকে group-এ command চলবে কিনা / bot নিজে ঘটানো event handler-এ ঢুকবে কিনা |
 | `optionsWa.updatePresence` | সবসময় online দেখাবে কিনা (default false) |
 | `notiWhenListenError` | connection error-এ Telegram/Discord notification (env token) |
 
@@ -276,7 +284,7 @@ Wpbot-Pro/
 ├── config.js             # config loader (env override)
 ├── index.js              # entry — login (QR/pairing), reconnect
 ├── utils.js              # func/utils.js re-export
-├── EryXenX.js            # author/project credit
+├── EryXenX.js            # entry — supervisor (crash restart, ban-এ থামে) + credit
 ├── versions.json
 ├── update.js / updater.js / restoreBackup.js
 ├── Dockerfile / Procfile / railway.json

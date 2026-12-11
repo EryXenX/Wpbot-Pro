@@ -1,10 +1,18 @@
 // JSON file database — economy balance/daily আর group setting (anti-link, welcome)।
 // Write atomic (tmp file + rename), যাতে crash হলেও file নষ্ট না হয়।
+// Backend (sqlite/mongodb/json-kv) থাকলে per-record persistence:
+// প্রতিটা user/group আলাদা row (store_users/<jid>, store_groups/<jid>),
+// শুধু বদলানো record লেখা হয়, delete backend-এও যায়।
+// পুরনো এক-blob ("store"/"main") থাকলে প্রথম load-এ migrate হয়,
+// তারপর per-record-ই authoritative (GoatDataStore-এর একই নিয়ম)।
 
 import fs from "node:fs";
 import path from "node:path";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const COLLECTIONS = ["users", "groups"];
+const backendColl = (coll) => `store_${coll}`;
+const cloneJson = (v) => JSON.parse(JSON.stringify(v));
 
 export class Store {
   constructor(dataDir, backend = null) {
@@ -12,6 +20,8 @@ export class Store {
     this.file = path.join(dataDir, "db.json");
     this.data = { users: {}, groups: {} };
     this._timer = null;
+    this._persisted = Object.fromEntries(COLLECTIONS.map((c) => [c, new Map()]));
+    this._syncing = null;
     try {
       fs.mkdirSync(dataDir, { recursive: true });
       if (fs.existsSync(this.file)) {
@@ -30,8 +40,55 @@ export class Store {
   // database backend (sqlite/mongodb) থাকলে সেখান থেকে load
   async initFromBackend() {
     if (!this.backend) return;
-    const saved = await this.backend.get("store", "main").catch(() => null);
-    if (saved?.users) this.data = { users: saved.users || {}, groups: saved.groups || {} };
+    const legacy = await this.backend.get("store", "main").catch(() => null);
+    let migrated = false;
+    for (const coll of COLLECTIONS) {
+      const records = await this.backend.all(backendColl(coll)).catch(() => null);
+      if (records && Object.keys(records).length) {
+        this.data[coll] = records;
+        this._persisted[coll] = new Map(
+          Object.entries(records).map(([id, rec]) => [String(id), JSON.stringify(rec)])
+        );
+      } else if (legacy?.[coll] && Object.keys(legacy[coll]).length) {
+        this.data[coll] = legacy[coll];
+        migrated = true; // _persisted খালি -> sync-এ per-record লেখা হবে
+      }
+    }
+    if (migrated) await this._syncBackend().catch(() => {});
+  }
+
+  async _syncBackend() {
+    if (!this.backend) return;
+    if (this._syncing) return this._syncing;
+    const run = (async () => {
+      for (let pass = 0; pass < 5; pass++) {
+        let changed = false;
+        for (const coll of COLLECTIONS) {
+          const current = this.data[coll] || {};
+          for (const [id, rec] of Object.entries(current)) {
+            const json = JSON.stringify(rec);
+            if (this._persisted[coll].get(String(id)) === json) continue;
+            changed = true;
+            await this.backend.set(backendColl(coll), String(id), cloneJson(rec));
+            this._persisted[coll].set(String(id), json);
+          }
+          for (const id of [...this._persisted[coll].keys()]) {
+            if (Object.hasOwn(current, id)) continue;
+            changed = true;
+            await this.backend.delete(backendColl(coll), id);
+            this._persisted[coll].delete(id);
+          }
+        }
+        if (!changed) break;
+      }
+    })();
+    this._syncing = run.finally(() => { this._syncing = null; });
+    return this._syncing;
+  }
+
+  async flush() {
+    clearTimeout(this._timer);
+    await this._syncBackend();
   }
 
   save() {
@@ -43,7 +100,7 @@ export class Store {
     const tmp = `${this.file}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2));
     fs.renameSync(tmp, this.file);
-    this.backend?.set("store", "main", this.data).catch(() => {});
+    return this._syncBackend().catch(() => {});
   }
 
   user(jid) {

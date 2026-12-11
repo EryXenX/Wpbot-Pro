@@ -8,9 +8,16 @@ import { config, isOwner } from "../config.js";
 import { getText, getSender, isGroup, parseCommand, hasLink, jidNumber, commandSuggestions } from "../func/utils.js";
 import { getLang, getLangFor, formatTime } from "../func/lang.js";
 import { shouldLog } from "../func/goat-utils.js";
+import { makeWelcomeCard, fetchAvatarBuffer } from "../func/welcome-card.js";
 
 // GoatBot countDown: commandName -> sender -> last run ts (সফল run-এর পর বসে)
 const countDowns = new Map();
+
+// selfListenEvent gate: event-এর author/reactor bot নিজে কিনা
+function isSelfActor(sock, jid) {
+  const bot = jidNumber(sock?.user?.id || "");
+  return !!bot && !!jid && jidNumber(jid) === bot;
+}
 
 export async function groupAdmins(sock, groupJid) {
   const meta = await sock.groupMetadata(groupJid);
@@ -51,7 +58,7 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
     const payload = typeof content === "string" ? { text: content } : content;
     const sendFn = () => sock.sendMessage(chatJid, payload, { quoted: msg });
     if (!antiban) return sendFn();
-    return antiban.send({ sock, chatJid, text: payload.text || "", isReply: true }, sendFn);
+    return antiban.send({ sock, chatJid, text: payload.text || payload.caption || "", isReply: true }, sendFn);
   };
 
   // ---- GoatBot gate-গুলো: antiInbox / whiteList / adminOnly
@@ -124,8 +131,19 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
     }
   }
 
+  // nativeOverride command (pp/uid/tid/boxinfo/out-এর মতো FB-broken
+  // drop-in-এর WhatsApp equivalent): native-টাই চলবে, goat dispatch বাদ।
+  // তবে handlerCheckData-র user/thread record তৈরি বাদ যাবে না।
+  const nativeOverride = parsed ? commands.get(parsed.name)?.config?.nativeOverride : false;
+  if (nativeOverride && goat) {
+    if (!goat.store?.data?.users?.[jidNumber(sender)])
+      await goat.usersData?.create(jidNumber(sender)).catch(() => {});
+    if (!goat.store?.data?.threads?.[chatJid])
+      await goat.threadsData?.create(chatJid).catch(() => {});
+  }
+
   // GoatBot-Pro compatibility: scripts/cmds-এর ফাইল আগে চলবে
-  if (goat) {
+  if (goat && !nativeOverride) {
     try {
       if (await goat.handleMessage(msg)) return;
     } catch (err) {
@@ -215,6 +233,10 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
 // autoUpdateInfoThread (DB sync), goodbye (native)
 export async function handleGroupParticipants({ sock, update, store, logger, goat, antiban }) {
   const { id: groupJid, participants, action, author } = update;
+  // selfListenEvent=false: bot নিজে add/remove করলে (checkwarn kick,
+  // antileave re-add) সেই event আবার handler-এ ঢুকবে না — loop/দ্বিগুণ
+  // welcome-goodbye ঠেকায়। অন্য কেউ bot-কে add করলে author অন্য, চলবে।
+  if (config.selfListenEvent === false && isSelfActor(sock, author)) return;
   if (shouldLog(config.logEvents, "event"))
     logger?.info?.({ groupJid, action, participants }, "group-participants");
   if (goat) await goat.handleGroupParticipants(update).catch((err) =>
@@ -232,7 +254,7 @@ export async function handleGroupParticipants({ sock, update, store, logger, goa
   }
   const send = async (jid, payload) => {
     const sendFn = () => sock.sendMessage(jid, payload);
-    if (antiban) return antiban.send({ sock, chatJid: jid, text: payload.text || "", isReply: true }, sendFn);
+    if (antiban) return antiban.send({ sock, chatJid: jid, text: payload.text || payload.caption || "", isReply: true }, sendFn);
     return sendFn();
   };
   for (const jid of participants || []) {
@@ -266,7 +288,23 @@ export async function handleGroupParticipants({ sock, update, store, logger, goa
             .replaceAll("{memberCount}", String(meta?.participants?.length || ""))
             .replaceAll("{inviterName}", jidNumber(author || ""))
         : `👋 ${getLang("welcome.message", num, groupName)}\nসব command দেখতে লিখো: ${config.prefix}menu`;
-      await send(groupJid, { text, mentions: [jid] }).catch(() => {});
+      // welcome canvas card (events.welcomeCard.enable) — avatar privacy-তে
+      // না পেলে initials, card বানাতে fail হলে plain text fallback
+      let sent = false;
+      if (config.events?.welcomeCard?.enable) {
+        try {
+          const avatarBuffer = await fetchAvatarBuffer(sock, jid);
+          const image = await makeWelcomeCard({
+            userName: `@${num}`, groupName,
+            memberCount: meta?.participants?.length || "", avatarBuffer,
+          });
+          await send(groupJid, { image, caption: text, mentions: [jid] });
+          sent = true;
+        } catch (err) {
+          logger?.warn({ err: String(err) }, "welcome card failed, text fallback");
+        }
+      }
+      if (!sent) await send(groupJid, { text, mentions: [jid] }).catch(() => {});
     } else if (action === "remove") {
       // antileave: নিজে leave করলে (author == leaver) আবার add
       if (config.events?.antileave !== false && author && jidNumber(author) === num) {
@@ -282,6 +320,9 @@ export async function handleGroupParticipants({ sock, update, store, logger, goa
 
 // reactUnsend: নির্দিষ্ট emoji react দিলে ওই message delete (GoatBot config.reactUnsend)
 export async function handleReaction({ sock, reaction, goat, logger }) {
+  // selfListenEvent=false: নিজের reaction onReaction/reactUnsend চালাবে না
+  if (config.selfListenEvent === false &&
+      (reaction?.key?.fromMe || isSelfActor(sock, reaction?.key?.participant))) return;
   if (shouldLog(config.logEvents, "message_reaction"))
     logger?.info?.({ emoji: reaction?.reaction?.text }, "reaction");
   if (goat) await goat.handleReaction(reaction).catch((err) =>
@@ -300,6 +341,7 @@ export async function handleReaction({ sock, reaction, goat, logger }) {
 }
 
 // groups.update -> GoatBot onEvent (log:thread-name / log:thread-image / log:thread-admins equivalent)
+// Baileys groups.update-এ author থাকে না, তাই selfListenEvent এখানে gate করা যায় না
 export async function handleGroupUpdate({ sock, updates, goat, logger }) {
   for (const u of updates || []) {
     const logMessageType = u.subject != null ? "log:thread-name"

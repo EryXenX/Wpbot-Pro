@@ -191,8 +191,21 @@ export function makeApi(ctx) {
     async changeNickname() { return false; },
     async changeThreadColor() { return false; },
     async changeThreadEmoji() { return false; },
-    async getThreadList() {
-      return []; // WhatsApp-এ পুরো chat list Baileys থেকে নির্ভরযোগ্যভাবে পাওয়া যায় না
+    // INBOX = bot যেসব group-এ আছে (groupFetchAllParticipating);
+    // OTHER/PENDING folder WhatsApp-এ নাই — খালি list
+    async getThreadList(limit, _timestamp, tags) {
+      if (tags?.length && !tags.includes("INBOX")) return [];
+      if (!ctx.sock()?.groupFetchAllParticipating) return [];
+      const groups = await ctx.sock().groupFetchAllParticipating();
+      return Object.values(groups || {})
+        .map((g) => ({
+          threadID: g.id, name: g.subject || "", isGroup: true,
+          participantIDs: (g.participants || []).map((p) => jidNumber(p.id)),
+          adminIDs: (g.participants || [])
+            .filter((p) => p.admin === "admin" || p.admin === "superadmin")
+            .map((p) => jidNumber(p.id)),
+        }))
+        .slice(0, Math.max(0, Number(limit) || 100));
     },
   };
 

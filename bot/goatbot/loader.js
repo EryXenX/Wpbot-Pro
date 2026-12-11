@@ -6,11 +6,45 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { Readable } from "node:stream";
 
 // GoatBot-এ থাকা package যেগুলো এখানে নাই — load fail হলে কারণসহ report হবে
 const SHIMS = {
   "fs-extra": () => import("fs-extra").then((m) => m.default),
+  // node-canvas native build ভারী — @napi-rs/canvas (prebuilt) দিয়ে একই API
+  canvas: async () => {
+    const napi = await import("@napi-rs/canvas");
+    return {
+      ...napi,
+      createCanvas: (w, h, type) => {
+        const c = napi.createCanvas(w, h);
+        const orig = c.toBuffer.bind(c);
+        c.toBuffer = (mime, ...rest) => orig(mime || "image/png", ...rest);
+        c.createPNGStream = () => Readable.from([orig("image/png")]);
+        return c;
+      },
+      registerFont: (fontPath, opts = {}) => {
+        try { napi.GlobalFonts.registerFromPath(fontPath, opts.family); } catch {}
+      },
+    };
+  },
 };
+
+// Binary asset (font/image) repo-তে .b64 হিসেবে থাকে (snapshot push text-only);
+// load-এর আগে আসল file না থাকলে decode করে বসিয়ে দেয়।
+export function decodeB64Assets(dir) {
+  if (!fs.existsSync(dir)) return;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) decodeB64Assets(full);
+    else if (entry.name.endsWith(".b64")) {
+      const target = full.slice(0, -4);
+      if (!fs.existsSync(target)) {
+        try { fs.writeFileSync(target, Buffer.from(fs.readFileSync(full, "utf8").trim(), "base64")); } catch {}
+      }
+    }
+  }
+}
 
 export async function loadGoatFile(file) {
   const code = fs.readFileSync(file, "utf8");
@@ -48,6 +82,7 @@ export async function loadGoatFile(file) {
 // fail-এর list ফেরত আসবে (চুপচাপ বাদ না)।
 export async function loadGoatDir(dir, { ignore } = {}) {
   const ignoreSet = ignore instanceof Set ? ignore : new Set();
+  decodeB64Assets(dir);
   const loaded = [];
   const errors = [];
   if (!fs.existsSync(dir)) return { loaded, errors };

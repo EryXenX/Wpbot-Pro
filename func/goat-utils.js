@@ -92,3 +92,105 @@ export function shouldLog(logEvents, type) {
   if (!logEvents || logEvents.disableAll) return false;
   return logEvents[type] !== false;
 }
+
+// ---- drop-in command-রা destructure করে এমন বাকি helper (2026-12-11 audit) ----
+
+// findUid: Facebook profile link-এর বদলে WhatsApp নম্বর বের করা —
+// "+8801...", "@8801...", "wa.me/8801...", "8801...@s.whatsapp.net" -> digits
+export async function findUid(input) {
+  const s = String(input || "").trim();
+  const wa = s.match(/(?:wa\.me\/|phone=)(\+?\d[\d\s-]*)/i);
+  const raw = wa ? wa[1] : s.replace(/^@/, "").replace(/@.*$/, "");
+  const digits = raw.replace(/\D/g, "");
+  return digits.length >= 7 && digits.length <= 15 ? digits : null;
+}
+
+export function getExtFromUrl(url) {
+  try {
+    const ext = new URL(String(url)).pathname.split(".").pop() || "";
+    return /^[A-Za-z0-9]{1,10}$/.test(ext) && ext !== String(url) ? ext.toLowerCase() : "";
+  } catch {
+    const m = String(url || "").split(/[?#]/)[0].match(/\.([A-Za-z0-9]{1,10})$/);
+    return m ? m[1].toLowerCase() : "";
+  }
+}
+
+// stack/error থেকে নিজের home/cwd path সরানো (eval/cmd error message-এর জন্য)
+export function removeHomeDir(str) {
+  let out = String(str ?? "");
+  for (const base of [process.cwd(), process.env.HOME].filter(Boolean)) {
+    out = out.split(base + "/").join("").split(base).join(".");
+  }
+  return out;
+}
+
+// log function + log.dev/.error/.warn/.info/.success (cmd.js log.dev ব্যবহার করে)
+export function makeLog(logger = console) {
+  const write = (level) => (...a) => (logger[level] || logger.log || console.log).call(logger, "[goatbot]", ...a);
+  const log = write("log");
+  log.dev = write("log"); log.info = write("log");
+  log.warn = write("warn"); log.error = write("error"); log.success = write("log");
+  return log;
+}
+
+// loading.info("PACKAGE", msg) ধাঁচের progress log
+export const loading = {
+  info: (tag, ...a) => console.log(`[${tag}]`, ...a),
+  warn: (tag, ...a) => console.warn(`[${tag}]`, ...a),
+  error: (tag, ...a) => console.error(`[${tag}]`, ...a),
+  success: (tag, ...a) => console.log(`[${tag}]`, ...a),
+};
+
+// attachment list -> stream list (url-ওয়ালা attachment-এর জন্য; WhatsApp
+// media attachment compat layer নিজে download করে buffer দেয়)
+export async function getStreamsFromAttachment(attachments, fetchFn = fetch) {
+  const out = [];
+  for (const att of attachments || []) {
+    if (!att) continue;
+    if (Buffer.isBuffer(att) || typeof att?.pipe === "function") { out.push(att); continue; }
+    const url = typeof att === "string" ? att : att.url;
+    if (!url) throw new Error("getStreamsFromAttachment: attachment-এর url নাই (WhatsApp media download দরকার)");
+    out.push(await getStreamFromURL(url, null, fetchFn));
+  }
+  return out;
+}
+
+// uploadImgbb(source, "url"?) -> imgbb data ({image:{url},...});
+// API key env IMGBB_API_KEY ছাড়া স্পষ্ট error, fake url না
+export async function uploadImgbb(source, type, { apiKey = process.env.IMGBB_API_KEY, fetchFn = fetch } = {}) {
+  if (!apiKey) throw new Error("uploadImgbb: env IMGBB_API_KEY নাই — imgbb upload করা যাবে না");
+  const form = new FormData();
+  if (type === "url" || /^https?:\/\//.test(String(source))) {
+    form.append("image", String(source));
+  } else if (Buffer.isBuffer(source)) {
+    form.append("image", source.toString("base64"));
+  } else if (typeof source === "string" && fs.existsSync(source)) {
+    form.append("image", fs.readFileSync(source).toString("base64"));
+  } else {
+    form.append("image", String(source)); // base64 ধরে নেওয়া
+  }
+  const res = await fetchFn(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(apiKey)}`,
+    { method: "POST", body: form });
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json?.data) throw new Error(`uploadImgbb: HTTP ${res.status} ${json?.error?.message || ""}`.trim());
+  return json.data;
+}
+
+// মৃত/অজানা external service — fake success না দিয়ে স্পষ্ট error
+export async function uploadZippyshare() {
+  throw new Error("uploadZippyshare: Zippyshare বন্ধ হয়ে গেছে — WhatsApp bot-এ এই upload নাই (IMGBB_API_KEY দিয়ে uploadImgbb ব্যবহার করুন)");
+}
+export async function getPrboxx() {
+  throw new Error("getPrboxx: এই external service WhatsApp bot-এ নাই");
+}
+export class GoatBotApis {
+  constructor(apiKey) {
+    this.apiKey = apiKey;
+    return new Proxy(this, {
+      get(target, prop) {
+        if (prop in target) return target[prop];
+        return () => { throw new Error(`GoatBotApis.${String(prop)}: GoatBot API service WhatsApp bot-এ নাই`); };
+      },
+    });
+  }
+}

@@ -13,9 +13,25 @@ export function isGroup(jid) {
   return String(jid || "").endsWith("@g.us");
 }
 
+// ephemeral/viewOnce/documentWithCaption wrapper খুলে আসল message
+export function unwrapMessage(message) {
+  let m = message || {};
+  for (let i = 0; i < 5; i++) {
+    const inner =
+      m.ephemeralMessage?.message ||
+      m.viewOnceMessage?.message ||
+      m.viewOnceMessageV2?.message ||
+      m.viewOnceMessageV2Extension?.message ||
+      m.documentWithCaptionMessage?.message;
+    if (!inner) break;
+    m = inner;
+  }
+  return m;
+}
+
 // সব ধরনের message থেকে plain text বের করে
 export function getText(msg) {
-  const m = msg?.message || {};
+  const m = unwrapMessage(msg?.message);
   return (
     m.conversation ||
     m.extendedTextMessage?.text ||
@@ -26,16 +42,49 @@ export function getText(msg) {
   ).trim();
 }
 
+const ATTACHMENT_TYPES = [
+  ["imageMessage", "photo"], ["videoMessage", "video"],
+  ["audioMessage", "audio"], ["documentMessage", "file"],
+  ["stickerMessage", "sticker"],
+];
+
+// Baileys message object থেকে GoatBot-ধাঁচের attachment list।
+// _wa-তে পুরো raw message থাকে, যাতে getStreamsFromAttachment
+// Baileys downloadMediaMessage দিয়ে media নামাতে পারে (quoted-ও)।
+export function extractAttachments(message, { id = null, waMessage = null } = {}) {
+  const m = unwrapMessage(message);
+  const out = [];
+  for (const [key, type] of ATTACHMENT_TYPES) {
+    if (!m[key]) continue;
+    out.push({
+      type,
+      ID: id,
+      filename: m[key].fileName || null,
+      mimetype: m[key].mimetype || null,
+      caption: m[key].caption || null,
+      url: null, // WhatsApp media URL সরাসরি পাওয়া যায় না
+      _wa: waMessage,
+    });
+  }
+  return out;
+}
+
 export function getSender(msg) {
   return msg?.key?.participant || msg?.key?.remoteJid || "";
 }
 
+// যেকোনো sub-message-এর contextInfo (text/image/video/document/audio/
+// sticker/buttons ইত্যাদি), wrapper খোলার পর
+function contextInfoOf(msg) {
+  const m = unwrapMessage(msg?.message);
+  for (const sub of Object.values(m)) {
+    if (sub && typeof sub === "object" && sub.contextInfo) return sub.contextInfo;
+  }
+  return null;
+}
+
 export function getQuoted(msg) {
-  const ctx =
-    msg?.message?.extendedTextMessage?.contextInfo ||
-    msg?.message?.imageMessage?.contextInfo ||
-    msg?.message?.videoMessage?.contextInfo ||
-    null;
+  const ctx = contextInfoOf(msg);
   if (!ctx?.quotedMessage) return null;
   return {
     message: ctx.quotedMessage,
@@ -45,8 +94,7 @@ export function getQuoted(msg) {
 }
 
 export function getMentioned(msg) {
-  const ctx = msg?.message?.extendedTextMessage?.contextInfo;
-  return ctx?.mentionedJid || [];
+  return contextInfoOf(msg)?.mentionedJid || [];
 }
 
 // "/kick @user reason" -> { name: "kick", args: ["@user", "reason"] }

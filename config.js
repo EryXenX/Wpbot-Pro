@@ -68,7 +68,14 @@ export const config = {
   },
   dashBoard: c.dashBoard || { enable: false, port: 12001 },
   dashboardToken: process.env.DASHBOARD_TOKEN || "",
-  serverUptime: c.serverUptime || { enable: false, port: 3001 },
+  serverUptime: {
+    ...(c.serverUptime || { enable: false, port: 3001 }),
+    socket: {
+      ...(c.serverUptime?.socket || {}),
+      // secret config-এ hardcode না করে env-এ দাও; env থাকলে সেটাই জেতে
+      verifyToken: process.env.UPTIME_SOCKET_TOKEN || c.serverUptime?.socket?.verifyToken || "",
+    },
+  },
   autoRestart: c.autoRestart || { time: null },
   autoUptime: c.autoUptime || { enable: false },
   keepAlive: c.keepAlive || { enable: false },
@@ -81,6 +88,9 @@ export const config = {
   logEvents: c.logEvents || {},
   optionsWa: c.optionsWa || {},
   selfListen: bool(process.env.SELF_LISTEN, c.optionsWa?.selfListen !== false),
+  // GoatBot optionsFca.selfListenEvent: false = bot নিজে ঘটানো event
+  // (নিজের add/remove/reaction) handler-এ ঢুকবে না; default true
+  selfListenEvent: bool(process.env.SELF_LISTEN_EVENT, c.optionsWa?.selfListenEvent !== false),
   sessionDir: process.env.SESSION_DIR || "./session",
   dataDir: process.env.DATA_DIR || "./data",
   pairingNumber: (process.env.PAIRING_NUMBER || c.whatsappAccount?.pairingNumber || "").replace(/\D/g, ""),

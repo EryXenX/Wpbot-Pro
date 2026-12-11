@@ -3,3 +3,5 @@ session-expired-*/
 data/
 node_modules/
 .env
+.bot.pid
+goatstore_dircache.json

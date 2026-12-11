@@ -1,5 +1,8 @@
 // GoatBot-Pro-এর usersData / threadsData / globalData / dashBoardData-এর
-// WhatsApp সংস্করণ। একই method signature, পেছনে JSON file (atomic write)।
+// WhatsApp সংস্করণ। একই method signature। পেছনে per-model persistence:
+// প্রতিটা record backend-এ আলাদা row/document (goatbot_users/<id> ইত্যাদি),
+// শুধু বদলানো record-ই লেখা হয়; JSON file local backup হিসেবে থাকে।
+// পুরনো এক-blob ("goatbot"/"main") data থাকলে প্রথম load-এ migrate হয়।
 // Record shape GoatBot-এর মতোই: user = { userID, name, exp, money?, data: {...} }
 // thread = { threadID, threadName, adminIDs, members, settings, data }
 
@@ -26,17 +29,24 @@ function setPath(obj, p, value) {
   o[parts.at(-1)] = value;
 }
 
+export const GOAT_COLLECTIONS = ["users", "threads", "global", "dashboard"];
+const backendColl = (coll) => `goatbot_${coll}`;
+const cloneJson = (v) => JSON.parse(JSON.stringify(v));
+
 export class GoatDataStore {
   constructor(dataDir, backend = null) {
     this.backend = backend;
     this.file = path.join(dataDir, "goatbot-data.json");
     this.data = { users: {}, threads: {}, global: {}, dashboard: {} };
     this._timer = null;
+    // backend-এ শেষ সফলভাবে লেখা অবস্থা (coll -> id -> JSON), diff-এর জন্য
+    this._persisted = Object.fromEntries(GOAT_COLLECTIONS.map((c) => [c, new Map()]));
+    this._syncing = null;
     try {
       fs.mkdirSync(dataDir, { recursive: true });
       if (fs.existsSync(this.file)) {
         const parsed = JSON.parse(fs.readFileSync(this.file, "utf8"));
-        for (const k of Object.keys(this.data)) this.data[k] = parsed?.[k] || {};
+        for (const k of GOAT_COLLECTIONS) this.data[k] = parsed?.[k] || {};
       }
     } catch {
       /* নষ্ট file হলে খালি দিয়ে শুরু */
@@ -44,8 +54,58 @@ export class GoatDataStore {
   }
   async initFromBackend() {
     if (!this.backend) return;
-    const saved = await this.backend.get("goatbot", "main").catch(() => null);
-    if (saved) for (const k of Object.keys(this.data)) this.data[k] = saved[k] || {};
+    const legacy = await this.backend.get("goatbot", "main").catch(() => null);
+    let migrated = false;
+    for (const coll of GOAT_COLLECTIONS) {
+      const records = await this.backend.all(backendColl(coll)).catch(() => null);
+      if (records && Object.keys(records).length) {
+        // per-record data-ই authoritative
+        this.data[coll] = records;
+        this._persisted[coll] = new Map(
+          Object.entries(records).map(([id, rec]) => [String(id), JSON.stringify(rec)])
+        );
+      } else if (legacy?.[coll] && Object.keys(legacy[coll]).length) {
+        this.data[coll] = legacy[coll];
+        migrated = true; // _persisted খালি -> পরের sync-এ per-record লেখা হবে
+      }
+    }
+    if (migrated) await this._syncBackend().catch(() => {});
+  }
+  // শুধু বদলানো/নতুন record লেখে, মুছে ফেলা record backend থেকেও মোছে।
+  // সরাসরি object mutate করে save() ডাকলেও diff-এ ধরা পড়ে।
+  async _syncBackend() {
+    if (!this.backend) return;
+    if (this._syncing) return this._syncing;
+    const run = (async () => {
+      // sync চলাকালীন mutation হলে আরেক pass (সর্বোচ্চ 5, যাতে loop না হয়)
+      for (let pass = 0; pass < 5; pass++) {
+        let changed = false;
+        for (const coll of GOAT_COLLECTIONS) {
+          const current = this.data[coll] || {};
+          for (const [id, rec] of Object.entries(current)) {
+            const json = JSON.stringify(rec);
+            if (this._persisted[coll].get(String(id)) === json) continue;
+            changed = true;
+            await this.backend.set(backendColl(coll), String(id), cloneJson(rec));
+            this._persisted[coll].set(String(id), json);
+          }
+          for (const id of [...this._persisted[coll].keys()]) {
+            if (Object.hasOwn(current, id)) continue;
+            changed = true;
+            await this.backend.delete(backendColl(coll), id);
+            this._persisted[coll].delete(id);
+          }
+        }
+        if (!changed) break;
+      }
+    })();
+    this._syncing = run.finally(() => { this._syncing = null; });
+    return this._syncing;
+  }
+  // pending backend লেখা শেষ হওয়া পর্যন্ত অপেক্ষা (test/shutdown-এর জন্য)
+  async flush() {
+    clearTimeout(this._timer);
+    await this._syncBackend();
   }
   save() {
     clearTimeout(this._timer);
@@ -55,7 +115,7 @@ export class GoatDataStore {
     const tmp = `${this.file}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2));
     fs.renameSync(tmp, this.file);
-    this.backend?.set("goatbot", "main", this.data).catch(() => {});
+    return this._syncBackend().catch(() => {});
   }
 }
 
@@ -105,6 +165,80 @@ function accessor(store, collection, makeDefault, extra = {}) {
       return true; // WhatsApp-এ metadata onGet-এই refresh হয়
     },
     ...extra.methods?.(ensure, store),
+  };
+}
+
+// Per-model controller (threadModel/userModel/globalModel/dashBoardModel):
+// command context-এ আগে null যেত। নিজে লেখা equivalent — find/findAll
+// (filter object মিলিয়ে), create, update (id বা filter), bulkWrite
+// (insertOne/updateOne/deleteOne বা plain record array = upsert), delete।
+const MODEL_ID_KEYS = { users: "userID", threads: "threadID", global: "key", dashboard: "userID" };
+
+function matchesFilter(rec, filter) {
+  return Object.entries(filter || {}).every(([k, v]) =>
+    JSON.stringify(getPath(rec, k)) === JSON.stringify(v));
+}
+
+export function makeModel(store, collection) {
+  const idKey = MODEL_ID_KEYS[collection];
+  const coll = () => store.data[collection];
+  const idOf = (data) => data?.[idKey] ?? data?.email ?? data?.id;
+  const findRec = (idOrFilter) => {
+    if (idOrFilter == null) return null;
+    if (typeof idOrFilter !== "object") return coll()[String(idOrFilter)] || null;
+    return Object.values(coll()).find((rec) => matchesFilter(rec, idOrFilter)) || null;
+  };
+  const upsert = (data) => {
+    const id = idOf(data);
+    if (id == null || id === "") throw new Error(`${collection} model: record-এ ${idKey} নাই`);
+    const rec = coll()[String(id)] || (coll()[String(id)] = {});
+    deepMerge(rec, cloneJson(data));
+    if (rec[idKey] == null) rec[idKey] = String(id);
+    return rec;
+  };
+  return {
+    async find(filter) {
+      const all = Object.values(coll());
+      return filter ? all.filter((rec) => matchesFilter(rec, filter)) : all;
+    },
+    async findAll() { return Object.values(coll()); },
+    async findOne(idOrFilter) { return findRec(idOrFilter); },
+    async create(data) {
+      const rec = upsert(data);
+      store.save();
+      return rec;
+    },
+    async update(idOrFilter, data) {
+      const rec = findRec(idOrFilter);
+      if (!rec) return null;
+      deepMerge(rec, cloneJson(data?.$set || data || {}));
+      store.save();
+      return rec;
+    },
+    async delete(idOrFilter) {
+      const rec = findRec(idOrFilter);
+      if (!rec) return false;
+      delete coll()[String(idOf(rec))];
+      store.save();
+      return true;
+    },
+    async bulkWrite(ops) {
+      let count = 0;
+      for (const op of ops || []) {
+        if (op?.insertOne?.document) { upsert(op.insertOne.document); count++; }
+        else if (op?.updateOne) {
+          const { filter, update, upsert: doUpsert } = op.updateOne;
+          const rec = findRec(filter);
+          if (rec) { deepMerge(rec, cloneJson(update?.$set || update || {})); count++; }
+          else if (doUpsert) { upsert({ ...(filter || {}), ...(update?.$set || update || {}) }); count++; }
+        } else if (op?.deleteOne) {
+          const rec = findRec(op.deleteOne.filter);
+          if (rec) { delete coll()[String(idOf(rec))]; count++; }
+        } else if (op && typeof op === "object") { upsert(op); count++; }
+      }
+      store.save();
+      return count;
+    },
   };
 }
 
@@ -165,5 +299,11 @@ export function makeDataLayers(store, hooks = {}) {
   const globalData = accessor(store, "global", (id) => ({ key: id, data: {} }));
   const dashBoardData = accessor(store, "dashboard", (id) => ({ userID: id, data: {} }));
 
-  return { usersData, threadsData, globalData, dashBoardData };
+  return {
+    usersData, threadsData, globalData, dashBoardData,
+    userModel: makeModel(store, "users"),
+    threadModel: makeModel(store, "threads"),
+    globalModel: makeModel(store, "global"),
+    dashBoardModel: makeModel(store, "dashboard"),
+  };
 }

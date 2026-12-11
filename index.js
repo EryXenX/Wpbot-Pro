@@ -24,10 +24,13 @@ import { getLang } from "./func/lang.js";
 import { createLogger } from "./logger/logger.js";
 import { HttpsProxyAgent } from "https-proxy-agent";
 import pino from "pino";
+import { EXIT_FATAL, EXIT_LISTEN_RESTART } from "./func/supervisor.js";
+import { syncThreadsOnStart } from "./func/thread-sync.js";
 
 const logger = createLogger(config.logLevel);
 const startedAt = Date.now();
 let reconnectTries = 0;
+let restartListenPending = false; // পরিকল্পিত restartListen — reconnect budget খাবে না
 let dashboardStarted = false;
 let timersStarted = false;
 
@@ -121,7 +124,7 @@ export async function start() {
     try {
       const pidFile = ".bot.pid";
       const old = Number(fs.readFileSync(pidFile, "utf8")) || 0;
-      if (old && old !== process.pid) { try { process.kill(old, 0); console.log(`❌ Bot already running (pid ${old})`); process.exit(1); } catch {} }
+      if (old && old !== process.pid) { try { process.kill(old, 0); console.log(`❌ Bot already running (pid ${old})`); process.exit(EXIT_FATAL); } catch {} }
       fs.writeFileSync(pidFile, String(process.pid));
       process.on("exit", () => { try { fs.unlinkSync(pidFile); } catch {} });
     } catch {}
@@ -195,6 +198,7 @@ export async function start() {
   if (config.restartListen?.enable) {
     setTimeout(() => {
       if (config.restartListen.logNoti) logger.info("restartListen: connection restart");
+      restartListenPending = true;
       sock.end?.(new Error("restartListen"));
     }, config.restartListen.timeRestart || 3600000).unref?.();
   }
@@ -211,6 +215,12 @@ export async function start() {
       if (config.applyNickNameToProfile && config.nickNameBot) {
         sock.updateProfileName(config.nickNameBot).catch(() => {});
       }
+      // database.autoSyncWhenStart: process-এ একবারই (reconnect-এ আবার না)
+      if (!start._threadSynced) {
+        start._threadSynced = true;
+        syncThreadsOnStart({ sock, goat, config, logger }).catch((err) =>
+          logger.warn({ err: String(err) }, "autoSyncWhenStart failed"));
+      }
     }
     if (connection === "close") {
       const status = lastDisconnect?.error?.output?.statusCode;
@@ -219,19 +229,35 @@ export async function start() {
       if (status === DisconnectReason.loggedOut || status === 403 || status === 401) {
         console.log(`❌ ${getLang("login.loggedOut", status)}`);
         notifyListenError(`WhatsApp bot logged out/banned (status ${status})`);
-        process.exit(1);
+        process.exit(EXIT_FATAL); // supervisor/host restart করবে না — ban পাকা হবে
       }
-      if (!config.optionsWa?.autoReconnect && config.optionsWa?.autoReconnect !== undefined) return;
+      // autoRestartWhenListenError: in-process reconnect-এর বদলে পুরো process
+      // restart (supervisor বা host ON_FAILURE দিয়ে)। autoReconnect on থাকলে
+      // আগে সেটাই চেষ্টা হয়; limit শেষ হলে তখন process restart।
+      const listenRestart = () => {
+        notifyListenError("WhatsApp bot listen error — process restart");
+        process.exit(config.autoRestartWhenListenError ? EXIT_LISTEN_RESTART : EXIT_FATAL);
+      };
+      if (!restartListenPending && !config.optionsWa?.autoReconnect && config.optionsWa?.autoReconnect !== undefined) {
+        if (config.autoRestartWhenListenError) listenRestart();
+        return;
+      }
       const max = config.optionsWa?.reconnectMaxRetries ?? 10;
-      if (reconnectTries >= max) {
-        console.log("❌ Reconnect limit শেষ — bot বন্ধ।");
-        notifyListenError("WhatsApp bot reconnect limit reached");
-        process.exit(1);
+      if (!restartListenPending && reconnectTries >= max) {
+        console.log("❌ Reconnect limit শেষ।");
+        listenRestart();
       }
-      reconnectTries++;
-      // exponential backoff + jitter: 5s, 10s, 20s... সর্বোচ্চ 5min
-      const base = config.optionsWa?.reconnectBaseDelayMs || 5000;
-      const delay = Math.min(base * 2 ** (reconnectTries - 1), 300000) + Math.floor(Math.random() * 2000);
+      let delay;
+      if (restartListenPending) {
+        // পরিকল্পিত restart: delayAfterStopListening পর, budget না খেয়ে
+        restartListenPending = false;
+        delay = config.restartListen?.delayAfterStopListening ?? 2000;
+      } else {
+        reconnectTries++;
+        // exponential backoff + jitter: 5s, 10s, 20s... সর্বোচ্চ 5min
+        const base = config.optionsWa?.reconnectBaseDelayMs || 5000;
+        delay = Math.min(base * 2 ** (reconnectTries - 1), 300000) + Math.floor(Math.random() * 2000);
+      }
       console.log(`🔄 ${getLang("login.reconnecting", status, Math.round(delay / 1000), reconnectTries, max)}`);
       setTimeout(() => start().catch((e) => logger.error(e)), delay);
     }

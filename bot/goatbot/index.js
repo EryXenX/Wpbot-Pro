@@ -8,7 +8,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { config, isOwner } from "../../config.js";
-import { getText, getSender, getQuoted, getMentioned, isGroup, jidNumber, parseCommand } from "../../func/utils.js";
+import { getText, getSender, getQuoted, getMentioned, isGroup, jidNumber, parseCommand, extractAttachments } from "../../func/utils.js";
 import { GoatDataStore, makeDataLayers } from "./data.js";
 import { makeApi, makeMessage } from "./api.js";
 import { loadGoatDir } from "./loader.js";
@@ -70,6 +70,7 @@ export class GoatBotCompat {
 
   setSock(sock) {
     this._sock = sock;
+    if (global.GoatBot) global.GoatBot.botID = jidNumber(sock?.user?.id || "");
   }
 
   _installGlobals() {
@@ -80,18 +81,52 @@ export class GoatBotCompat {
       onReply: this.onReply,
       onReaction: this.onReaction,
       config: {
+        ...(config.raw || {}),
         prefix: config.prefix,
         nickNameBot: config.botName,
         adminBot: config.ownerNumbers,
-        language: process.env.GOAT_LANG || "en",
+        adminOnly: config.adminOnly,
+        language: process.env.GOAT_LANG || config.language || "en",
       },
+      configCommands: config.configCommands || { commandBanned: {}, envGlobal: {}, envCommands: {}, envEvents: {} },
+      aliases: new Map(),
+      onEvent: [],
+      fcaApi: this.api,
+      botID: "",
       reLoginBot: () => { throw new Error("reLoginBot Facebook-specific — WhatsApp-এ নাই"); },
+      // legacy Threads/Users (allbox-এর মতো পুরনো command): getData/setData/delData
+      Threads: {
+        getData: (id) => this.threadsData.get(id),
+        setData: (id, data) => this.threadsData.set(id, data),
+        delData: (id) => this.threadsData.delete(id),
+      },
+      Users: {
+        getData: (id) => this.usersData.get(id),
+        setData: (id, data) => this.usersData.set(id, data),
+        delData: (id) => this.usersData.delete(id),
+      },
     };
+    global.language = { current: process.env.GOAT_LANG || config.language || "en" };
     global.utils = {
       ...goatUtils,
       getTime: (format) => goatUtils.getTime(format, config.timeZone),
       getPrefix: () => config.prefix,
-      log: (...a) => this.logger.log?.("[goatbot]", ...a),
+      log: goatUtils.makeLog(this.logger),
+      // WhatsApp media attachment (_wa raw message) Baileys দিয়ে download করে
+      // buffer দেয়; url-ওয়ালা হলে generic stream version
+      getStreamsFromAttachment: async (attachments) => {
+        const out = [];
+        for (const att of attachments || []) {
+          if (att?._wa) {
+            const { downloadMediaMessage } = await import("@whiskeysockets/baileys");
+            out.push(await downloadMediaMessage(att._wa, "buffer", {},
+              { logger: this.logger, reuploadRequest: this._sock?.updateMediaMessage }));
+          } else {
+            out.push(...await goatUtils.getStreamsFromAttachment([att]));
+          }
+        }
+        return out;
+      },
       drive: { getFile: () => { throw new Error("global.utils.drive (Google Drive) WhatsApp bot-এ নাই"); } },
     };
     global.db = {
@@ -99,8 +134,59 @@ export class GoatBotCompat {
       threadsData: this.threadsData,
       globalData: this.globalData,
       dashBoardData: this.dashBoardData,
+      userModel: this.userModel,
+      threadModel: this.threadModel,
+      globalModel: this.globalModel,
+      dashBoardModel: this.dashBoardModel,
     };
-    global.client = { dirConfigCommands: "", countDown: {} };
+    // global.db.allUserData/allThreadData/allGlobalData/allDashBoardData:
+    // live array view (badwords/busy .find করে); assign করলে collection বদলে যায়
+    // (jsontomongodb/jsontosqlite migration command-এর আচরণ)
+    for (const [prop, coll, idKey] of [
+      ["allUserData", "users", "userID"], ["allThreadData", "threads", "threadID"],
+      ["allGlobalData", "global", "key"], ["allDashBoardData", "dashboard", "userID"],
+    ]) {
+      Object.defineProperty(global.db, prop, {
+        enumerable: true,
+        get: () => Object.values(this.store.data[coll]),
+        set: (arr) => {
+          this.store.data[coll] = {};
+          for (const rec of arr || []) {
+            const id = rec?.[idKey] ?? rec?.email;
+            if (id != null) this.store.data[coll][String(id)] = rec;
+          }
+          this.store.save();
+        },
+      });
+    }
+    // global.data.threadBanned/userBanned Map — set/delete record-এর
+    // banned.status-এর সাথেও sync হয়, যাতে handler gate সত্যিই কাজ করে
+    const bannedMap = (coll, layer) => {
+      const map = new Map();
+      for (const [id, rec] of Object.entries(this.store.data[coll])) {
+        if (rec?.banned?.status) map.set(id, { dateAdded: rec.banned.date || "", reason: rec.banned.reason || "" });
+      }
+      const rawSet = map.set.bind(map), rawDelete = map.delete.bind(map);
+      map.set = (id, v) => {
+        layer.set(id, { banned: { status: true, reason: v?.reason || "", date: v?.dateAdded || v?.date || "" } }).catch(() => {});
+        return rawSet(String(id), v);
+      };
+      map.delete = (id) => {
+        layer.set(id, { banned: { status: false, reason: "", date: "" } }).catch(() => {});
+        return rawDelete(String(id));
+      };
+      return map;
+    };
+    global.data = {
+      threadBanned: bannedMap("threads", this.threadsData),
+      userBanned: bannedMap("users", this.usersData),
+    };
+    global.client = {
+      dirConfig: path.join(rootDir, "config.json"),
+      dirConfigCommands: path.join(rootDir, "configCommands.json"),
+      countDown: {},
+      busyList: [],
+    };
   }
 
   async load() {
@@ -115,6 +201,7 @@ export class GoatBotCompat {
       this.commands.set(mod.config.name.toLowerCase(), mod);
       for (const alias of mod.config.aliases || mod.config.alias || []) {
         this.commands.set(String(alias).toLowerCase(), mod);
+        global.GoatBot.aliases?.set(String(alias).toLowerCase(), mod.config.name.toLowerCase());
       }
       mod.__file = file;
     }
@@ -224,7 +311,8 @@ export class GoatBotCompat {
       threadsData: this.threadsData,
       globalData: this.globalData,
       dashBoardData: this.dashBoardData,
-      threadModel: null, userModel: null, dashBoardModel: null, globalModel: null,
+      threadModel: this.threadModel, userModel: this.userModel,
+      dashBoardModel: this.dashBoardModel, globalModel: this.globalModel,
       getLang: this._getLang(mod, event ? this._langCode(event) : undefined),
       role: extra.role ?? 0,
       prefix: config.prefix,
@@ -245,13 +333,21 @@ export class GoatBotCompat {
     const quoted = getQuoted(msg);
     const mentions = {};
     for (const jid of getMentioned(msg)) mentions[jidNumber(jid)] = this.names.get(jidNumber(jid)) || jidNumber(jid);
-    const m = msg.message || {};
-    const attachments = [];
-    for (const [key, type] of [["imageMessage", "photo"], ["videoMessage", "video"],
-      ["audioMessage", "audio"], ["documentMessage", "file"], ["stickerMessage", "sticker"]]) {
-      if (m[key]) attachments.push({ type, ID: msg.key.id, filename: m[key].fileName || null,
-        url: null /* WhatsApp media URL সরাসরি পাওয়া যায় না, download লাগে */ });
-    }
+    const attachments = extractAttachments(msg.message, { id: msg.key.id, waMessage: msg });
+    // quoted message-এর attachment: synthetic raw message বানিয়ে _wa-তে
+    // রাখা হয়, যাতে getStreamsFromAttachment quoted media-ও নামাতে পারে
+    const quotedWa = quoted
+      ? {
+          key: {
+            remoteJid: chatJid,
+            id: quoted.stanzaId,
+            participant: quoted.participant || undefined,
+            fromMe: !!quoted.participant &&
+              jidNumber(quoted.participant) === jidNumber(this._sock?.user?.id || ""),
+          },
+          message: quoted.message,
+        }
+      : null;
     this.keyStore.set(msg.key.id, msg.key);
     if (this.keyStore.size > 500) this.keyStore.delete(this.keyStore.keys().next().value);
     return {
@@ -267,8 +363,8 @@ export class GoatBotCompat {
         ? {
             messageID: quoted.stanzaId,
             senderID: jidNumber(quoted.participant),
-            body: quoted.message?.conversation || quoted.message?.extendedTextMessage?.text || "",
-            attachments: [],
+            body: getText(quotedWa),
+            attachments: extractAttachments(quoted.message, { id: quoted.stanzaId, waMessage: quotedWa }),
           }
         : null,
       participantIDs: [],
