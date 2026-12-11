@@ -26,12 +26,12 @@ export class AntiBan {
   }
 
   inQuietPeriod() {
-    const mins = this.ab.newPairingQuietMinutes ?? 30;
+    const mins = this.ab.newPairingQuietMinutes ?? 0;
     if (!this.enabled || !mins || !this.accountCreatedAt) return false;
     return this.now() - this.accountCreatedAt < mins * 60000;
   }
   quietRemainingMs() {
-    const mins = this.ab.newPairingQuietMinutes ?? 30;
+    const mins = this.ab.newPairingQuietMinutes ?? 0;
     if (!this.accountCreatedAt) return 0;
     return Math.max(0, mins * 60000 - (this.now() - this.accountCreatedAt));
   }

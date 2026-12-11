@@ -232,7 +232,7 @@ export async function start() {
     if (goat.loadErrors?.length) logger.warn(`${goat.loadErrors.length} script(s) failed to load - see warnings above`);
     const h = config.humanizer || {};
     const delaySec = h.enable === false ? "" : ` (reply delay ${(h.delayMs || 0) / 1000}-${((h.delayMs || 0) + (h.delayJitterMs || 0)) / 1000}s)`;
-    logger.info(`Anti-ban: ${config.antiBan?.enable === false ? "OFF" : `ON (warmup ${config.antiBan?.warmup?.days ?? 7}d, quiet ${config.antiBan?.newPairingQuietMinutes ?? 30}min)`} | Humanizer: ${h.enable === false ? "OFF" : `ON${delaySec}`}`);
+    logger.info(`Anti-ban: ${config.antiBan?.enable === false ? "OFF" : `ON (warmup ${config.antiBan?.warmup?.days ?? 7}d, quiet ${config.antiBan?.newPairingQuietMinutes ?? 0}min)`} | Humanizer: ${h.enable === false ? "OFF" : `ON${delaySec}`}`);
   }
   if (!dashboardStarted) {
     dashboardStarted = true;

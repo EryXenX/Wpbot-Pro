@@ -29,7 +29,8 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
   const text = getText(msg);
   const owner = isOwner(sender) || !!msg.key.fromMe;
 
-  if (msg.key.fromMe && (!config.selfListen || (!parseCommand(text, config.prefix) && text.trim() !== config.prefix))) return;
+  const prefixWord = text.trim().toLowerCase() === "prefix";
+  if (msg.key.fromMe && (!config.selfListen || (!parseCommand(text, config.prefix) && text.trim() !== config.prefix && !prefixWord))) return;
   const group = isGroup(chatJid);
 
   const threadRec = goat?.store?.data?.threads?.[chatJid] || null;
@@ -72,7 +73,7 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
     for (const [cmdName, list] of Object.entries(threadRec.data.aliases))
       if ((list || []).includes(parsed.name)) { parsed = { ...parsed, name: cmdName }; break; }
   }
-  const commandAttempt = !!parsed || prefixOnly;
+  const commandAttempt = !!parsed || prefixOnly || prefixWord;
   if (commandAttempt && !owner) {
 
     if (userRec?.banned?.status) {
@@ -104,6 +105,10 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
   if (prefixOnly) {
     if (!hideNoti.commandNotFound) return reply(L("handlerEvents.prefixOnly", prefix));
     return;
+  }
+
+  if (prefixWord) {
+    return reply(`› Prefix: ${prefix}\n› ${prefix}help to see all commands`);
   }
 
   if (group && text && hasLink(text) && store.group(chatJid).antilink && !owner) {

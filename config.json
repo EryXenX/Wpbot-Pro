@@ -18,7 +18,7 @@
     },
     "groupOpsPerHour": 10,
     "minSendGapMs": 2500,
-    "newPairingQuietMinutes": 30,
+    "newPairingQuietMinutes": 0,
     "notes": "All tunable, defaults are safe. Still, a 100% ban-free guarantee is not possible with an unofficial bot.",
     "perGroupPerMinute": 10,
     "perUserPerMinute": 6,
@@ -27,7 +27,7 @@
       "enable": true,
       "maxPerDay": 300,
       "maxPerMinute": 6,
-      "notes": "No sends for the first 30min (newPairingQuietMinutes), then a 7-day warmup: daily cap ramp 50→100→150→200→250→300, lower per-minute cap"
+      "notes": "Replies work immediately after pairing (newPairingQuietMinutes 0 = no quiet period), with a 7-day warmup: daily cap ramp 50→100→150→200→250→300, lower per-minute cap"
     }
   },
   "antiInbox": false,

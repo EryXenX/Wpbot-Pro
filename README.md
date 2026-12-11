@@ -86,7 +86,7 @@ dashboard/health port, session state, then connecting/connected. Example:
 [15:22:55] [  OK ] Database ready: sqlite
 [15:22:56] [  OK ] Commands loaded: 184 (22 native + 162 scripts, 172 unique names)
 [15:22:56] [  OK ] Events loaded: 6
-[15:22:56] [ INFO] Anti-ban: ON (warmup 7d, quiet 30min) | Humanizer: ON (reply delay 1-2s)
+[15:22:56] [ INFO] Anti-ban: ON (warmup 7d, quiet 0min) | Humanizer: ON (reply delay 1-2s)
 [15:22:56] [  OK ] Session found: saved login (8801*****24)
 [15:22:56] [ INFO] Connecting to WhatsApp...
 ```
@@ -299,10 +299,10 @@ group message — per the Baileys FAQ this is the main cause of group bans),
 `getMessage` cache, status/newsletter ignored, autoseen
 (instant blue tick) default off.
 
-After a new pairing there's a **30-minute quiet period** — no replies go out
-(`antiBan.newPairingQuietMinutes`, set 0 to disable). Then a 7-day warmup:
-daily cap ramp 50→100→150→200→250→300. Sending immediately after pairing is
-the biggest reason new numbers get suspended — be patient during this time.
+Replies work **immediately after pairing** — there is no quiet period by
+default (`antiBan.newPairingQuietMinutes: 0`; set it above 0 only if you want
+one). A 7-day warmup still applies: daily cap ramp 50→100→150→200→250→300,
+plus rate limits and the 1-2s human reply delay.
 Everything is tunable in `config.json`, defaults are safe.
 
 Honest truth: with an unofficial API, a **100% ban-free guarantee is not possible**. These
