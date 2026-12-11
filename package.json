@@ -19,7 +19,7 @@
   },
   "description": "Wpbot-Pro — WhatsApp bot in GoatBot-Pro structure (Baileys), GoatBot-Pro command/event compatible",
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.5.0"
   },
   "license": "MIT",
   "main": "EryXenX.js",

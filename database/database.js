@@ -125,11 +125,20 @@ export async function createDatabase(config, logger) {
     logger?.success?.(`Database ready: ${type}`);
     return backend;
   } catch (err) {
-    if (type === "sqlite") throw err;
-    logger?.warn?.(`Database ${type} failed (${err}) - falling back to sqlite`);
-    const fb = new SqliteBackend(config.dataDir);
+    logger?.warn?.(`Database ${type} failed (${err.message || err}) - falling back`);
+    if (type !== "sqlite") {
+      try {
+        const fb = new SqliteBackend(config.dataDir);
+        await fb.init();
+        logger?.success?.("Database ready: sqlite (fallback)");
+        return fb;
+      } catch (err2) {
+        logger?.warn?.(`Database sqlite failed (${err2.message || err2}) - falling back to json`);
+      }
+    }
+    const fb = new JsonBackend(config.dataDir);
     await fb.init();
-    logger?.success?.("Database ready: sqlite (fallback)");
+    logger?.success?.("Database ready: json (fallback)");
     return fb;
   }
 }
