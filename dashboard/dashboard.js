@@ -64,7 +64,11 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
       const connected = pairingState.status === "connected";
       const code = pairingState.code;
       const shown = code ? esc(code.replace(/(.{4})(?=.)/g, "$1-")) : "";
-      const updated = new Date(pairingState.updatedAt).toISOString().replace("T", " ").slice(0, 19) + " UTC";
+      const up = Math.floor((Date.now() - startedAt) / 1000);
+      const upText = [up / 3600, (up % 3600) / 60, up % 60].map((n) => String(Math.floor(n)).padStart(2, "0")).join(":");
+      const cmdCount = new Set([...(commands?.values() || [])].map((c) => c.config.name)).size;
+      const card = (big, small) => `<div class="card"><b>${esc(big)}</b><span>${esc(small)}</span></div>`;
+      const follow = (label, href) => `<a class="btn" href="${href}" target="_blank" rel="noopener">${label}</a>`;
       res.writeHead(200, {
         "content-type": "text/html; charset=utf-8",
         "cache-control": "no-store",
@@ -75,19 +79,44 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
         `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
           `<meta name="viewport" content="width=device-width,initial-scale=1">` +
           `<meta http-equiv="refresh" content="5">` +
-          `<title>${esc(config.botName)}</title>` +
-          `<style>body{font-family:system-ui,sans-serif;margin:2rem 1rem;text-align:center}` +
-          `.code{font-size:2.6rem;font-weight:700;letter-spacing:.15em;margin:1rem 0;user-select:all}` +
-          `.ok{color:#128c4a;font-size:1.4rem;font-weight:700}</style></head><body>` +
-          `<h1>${esc(config.botName)}</h1>` +
+          `<title>${esc(config.botName)}</title><style>` +
+          `*{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:0;padding:20px 14px;background:#0b141a;color:#e9edef}` +
+          `.wrap{max-width:420px;margin:0 auto;padding:22px;background:#111b21;border:1px solid #222d34;border-radius:20px}` +
+          `.head{text-align:center}.logo{width:64px;height:64px;margin:0 auto;border-radius:18px;background:#25d366;display:flex;align-items:center;justify-content:center;color:#fff;font-size:30px;font-weight:800}` +
+          `h1{margin:12px 0 2px;font-size:26px}.sub{margin:0;color:#8696a0;font-size:13px}` +
+          `.pill{display:inline-block;margin-top:10px;padding:4px 12px;border-radius:999px;background:#25d36622;color:#25d366;font-size:12px;font-weight:700}` +
+          `.codebox{margin:18px 0;padding:16px;text-align:center;border:2px dashed #2a3942;border-radius:16px}` +
+          `.label{font-size:12px;color:#8696a0;letter-spacing:2px}.code{font-size:34px;font-weight:800;letter-spacing:3px;margin:6px 0;user-select:all}` +
+          `.hint{font-size:12px;color:#8696a0}.ok{color:#25d366;font-size:26px;font-weight:800;margin:6px 0}` +
+          `.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.card{padding:12px;border:1px solid #222d34;border-radius:14px;font-size:13px}` +
+          `.card b{display:block;font-size:16px}.card span{color:#8696a0}` +
+          `.about{font-size:13px;color:#aebac1;line-height:1.6}` +
+          `.follow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}` +
+          `.btn{display:block;text-align:center;padding:11px;border-radius:12px;background:#25d366;color:#06281a;font-weight:700;text-decoration:none;font-size:14px}` +
+          `.foot{text-align:center;font-size:12px;color:#8696a0}</style></head><body><div class="wrap">` +
+          `<div class="head"><div class="logo">W</div><h1>${esc(config.botName)}</h1>` +
+          `<p class="sub">WhatsApp Bot by EryXenX</p>` +
+          `<span class="pill">&#9679; ${connected ? "Connected" : "Waiting for pairing"}</span></div>` +
+          `<div class="codebox">` +
           (connected
-            ? `<p class="ok">Connected</p>`
+            ? `<div class="ok">Connected</div><div class="hint">Bot is online and ready</div>`
             : code
-              ? `<p>Pairing code</p><div class="code">${shown}</div>` +
-                `<p>WhatsApp &gt; Linked devices &gt; Link with phone number</p>`
-              : `<p>Waiting for pairing code...</p>`) +
-          `<p>Status: ${esc(pairingState.status)} · Updated: ${esc(updated)}</p>` +
-          `</body></html>`
+              ? `<div class="label">PAIRING CODE</div><div class="code">${shown}</div>` +
+                `<div class="hint">WhatsApp &gt; Linked Devices &gt; Link with phone number</div>`
+              : `<div class="label">PAIRING CODE</div><div class="code">...</div><div class="hint">Waiting for pairing code</div>`) +
+          `</div><div class="grid">` +
+          card(cmdCount || "-", "Commands") +
+          card(6, "Events") +
+          card(`Prefix ${config.prefix}`, `Type ${config.prefix}help in group`) +
+          card("Anti-Ban", "Human delay + warmup") +
+          `</div><p class="about">GoatBot-Pro compatible WhatsApp bot. All commands and events work in groups and inbox, with economy, group admin, welcome, anti-link and more.</p>` +
+          `<div class="follow">` +
+          follow("GitHub", "https://github.com/EryXenX") +
+          follow("Instagram", "https://instagram.com/eryxenx.dev") +
+          follow("Facebook", "https://facebook.com/eryxenx.xyz") +
+          follow("Telegram", "https://t.me/eryxenx") +
+          `</div><div class="foot">Uptime ${upText} · v1.0.0 · github.com/EryXenX/Wpbot-Pro</div>` +
+          `</div></body></html>`
       );
     }
     if (!dashOn) return sendJson(res, 404, { error: "not found" });
