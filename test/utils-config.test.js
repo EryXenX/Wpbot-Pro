@@ -54,3 +54,26 @@ test("ignoreCmds/ignoreEvents + reload-এ deleted command থাকে না",
   await goat.load();
   assert.equal(goat.commands.size, 0);
 });
+
+test("languages ar/hi/tl/vi: en-এর সব key + placeholder parity, traversal fallback", async () => {
+  const { loadLang, getLangFor, availableLanguages, normalizeLangCode } = await import("../func/lang.js");
+  const en = loadLang("en");
+  assert.deepEqual(availableLanguages(), ["ar", "bn", "en", "hi", "tl", "vi"]);
+  for (const code of ["ar", "bn", "hi", "tl", "vi"]) {
+    const data = loadLang(code);
+    assert.deepEqual(Object.keys(data).sort(), Object.keys(en).sort(), code);
+    for (const [k, v] of Object.entries(en)) {
+      const ph = (s) => (s.match(/%\d/g) || []).sort();
+      assert.deepEqual(ph(data[k]), ph(v), `${code} ${k}`);
+    }
+    assert.match(getLangFor(code, "handler.cooldown", 5), /5/);
+    assert.ok(!getLangFor(code, "handler.cooldown", 5).includes("%1"));
+  }
+  // setlang drop-in file-existence check-এর জন্য ফাইল থাকা জরুরি
+  for (const code of ["ar", "hi", "tl", "vi"])
+    assert.ok(fs.existsSync(new URL(`../languages/${code}.lang`, import.meta.url)), code);
+  assert.equal(normalizeLangCode("../../config"), null);
+  assert.equal(normalizeLangCode("EN"), "en");
+  assert.deepEqual(loadLang("../config"), {});
+  assert.equal(getLangFor("../../etc/passwd", "handler.cooldown", 3), getLangFor("en", "handler.cooldown", 3));
+});

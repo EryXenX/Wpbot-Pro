@@ -121,3 +121,42 @@ test("events: antileave নিজে leave করলে re-add, checkwarn 3 warn
   assert.ok(sent.some((s) => s.jid === "8801999999999@s.whatsapp.net" && /Bot added/.test(s.content.text)));
   assert.ok(sent.some((s) => /I'm alive/.test(s.content.text)));
 });
+
+import sharp from "sharp";
+import { makeWelcomeCard, buildWelcomeSvg, fetchAvatarBuffer } from "../func/welcome-card.js";
+test("welcome card: PNG 1200x630, XML escape, avatar composite, handler image+caption", async () => {
+  const svg = buildWelcomeSvg({ userName: "<script>&\"x\"", groupName: "A<B> & C", memberCount: 7 });
+  assert.ok(!svg.includes("<script>") && svg.includes("&lt;script&gt;") && svg.includes("Member #7"));
+  const plain = await makeWelcomeCard({ userName: "@8801222222222", groupName: "Test <Group>", memberCount: 3 });
+  assert.deepEqual([...plain.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]); // PNG magic
+  const meta = await sharp(plain).metadata();
+  assert.equal(meta.width, 1200); assert.equal(meta.height, 630);
+  // আসল avatar buffer + নষ্ট buffer দুটোই card দেয় (নষ্টটা initials fallback)
+  const avatar = await sharp({ create: { width: 64, height: 64, channels: 3, background: "#ff0000" } }).png().toBuffer();
+  assert.ok((await makeWelcomeCard({ userName: "Akash", groupName: "G", avatarBuffer: avatar })).length > 1000);
+  assert.ok((await makeWelcomeCard({ userName: "Akash", groupName: "G", avatarBuffer: Buffer.from("junk") })).length > 1000);
+  // avatar fetch: privacy/fail/size-cap সব null
+  assert.equal(await fetchAvatarBuffer({}, "1@s.whatsapp.net"), null);
+  assert.equal(await fetchAvatarBuffer({ profilePictureUrl: async () => { throw new Error("privacy"); } }, "1@s.whatsapp.net"), null);
+  assert.equal(await fetchAvatarBuffer(
+    { profilePictureUrl: async () => "https://x.test/a.jpg" }, "1@s.whatsapp.net",
+    { maxBytes: 2, fetchFn: async () => new Response(Buffer.alloc(10)) }), null);
+  // handler: welcomeCard on থাকলে join-এ image+caption+mention, off থাকলে text
+  const sent = [];
+  const sock = {
+    user: { id: "8801000000000:1@s.whatsapp.net" },
+    sendMessage: async (jid, content) => { sent.push({ jid, content }); return { key: { id: "m", remoteJid: jid } }; },
+    groupMetadata: async () => ({ subject: "Card Group", participants: [{ id: "8801222222222@s.whatsapp.net" }] }),
+    profilePictureUrl: async () => { throw new Error("privacy"); },
+  };
+  const store = new Store(tmp());
+  const prev = config.events.welcomeCard;
+  config.events.welcomeCard = { enable: true };
+  try {
+    await handleGroupParticipants({ sock, store, update: { id: "456@g.us", participants: ["8801222222222@s.whatsapp.net"], action: "add", author: "8801111111111@s.whatsapp.net" } });
+  } finally { config.events.welcomeCard = prev; }
+  assert.equal(sent.length, 1);
+  assert.ok(Buffer.isBuffer(sent[0].content.image) && sent[0].content.image.length > 1000);
+  assert.match(sent[0].content.caption, /8801222222222/);
+  assert.deepEqual(sent[0].content.mentions, ["8801222222222@s.whatsapp.net"]);
+});
