@@ -1,6 +1,7 @@
 import http from "node:http";
 import crypto from "node:crypto";
 import { pairingState, setMaskedNumber } from "../func/pairing-state.js";
+import { getRecentLogs } from "../logger/logger.js";
 
 function sendJson(res, code, obj) {
   res.writeHead(code, { "content-type": "application/json" });
@@ -43,6 +44,10 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
     const url = new URL(req.url, "http://localhost");
     if (url.pathname === "/health") {
       return sendJson(res, 200, { status: "ok", uptimeSec: Math.floor((Date.now() - startedAt) / 1000) });
+    }
+    if (url.pathname === "/logs") {
+      res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
+      return res.end(getRecentLogs(50).join("\n"));
     }
     if (socketOn && url.pathname === `/uptime/${channel}`) {
       const token = req.headers["x-uptime-token"] || url.searchParams.get("token") || "";
@@ -133,6 +138,7 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
           `.btn{display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;padding:11px;border-radius:12px;color:#fff;font-weight:700;text-decoration:none;font-size:14px}` +
           `.btn svg{flex:none}.gh{background:#24292f}.ig{background:linear-gradient(45deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888)}.fb{background:#1877f2}.tg{background:#229ed9}.yt{background:#ff0000;grid-column:1/-1}` +
           `.touch{font-weight:700;margin:14px 0 8px;font-size:15px}` +
+          `.logs{margin:14px 0}.logbox{background:#0b141a;border:1px solid #222d34;border-radius:14px;padding:12px;max-height:320px;overflow:auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;line-height:1.55;color:#aebac1;white-space:pre-wrap;word-break:break-word;margin:0}` +
           `.foot{text-align:center;font-size:12px;color:#8696a0}
           input{width:100%;padding:12px;margin:6px 0;border-radius:12px;border:1px solid #2a3942;background:#0b141a;color:#e9edef;font-size:16px}
           button{width:100%;padding:12px;margin-top:8px;border:0;border-radius:12px;background:#25d366;color:#06281a;font-weight:800;font-size:15px;cursor:pointer}
@@ -171,8 +177,9 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
           follow("Facebook", "https://facebook.com/eryxenx.xyz", "fb", icon.facebook) +
           follow("Telegram", "https://t.me/eryxenx", "tg", icon.telegram) +
           follow("YouTube", "https://youtube.com/@Eryxenx", "yt", icon.youtube) +
-          `</div><div class="foot">Uptime ${upText} · v1.0.0 · github.com/EryXenX/Wpbot-Pro</div>` +
-          `</div></body></html>`
+          `</div><div class="logs"><div class="touch">Logs</div><pre class="logbox" id="logbox">${esc(getRecentLogs(50).join("\n") || "No logs yet")}</pre></div>` +
+          `<div class="foot">Uptime ${upText} · v1.0.0 · github.com/EryXenX/Wpbot-Pro</div>` +
+          `</div><script>const lb=document.getElementById("logbox");const upd=()=>fetch("/logs").then(r=>r.text()).then(t=>{lb.textContent=t||"No logs yet";lb.scrollTop=lb.scrollHeight}).catch(()=>{});lb.scrollTop=lb.scrollHeight;setInterval(upd,5000);</script></body></html>`
       );
     }
     if (!dashOn) return sendJson(res, 404, { error: "not found" });

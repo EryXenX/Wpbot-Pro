@@ -16,7 +16,7 @@ import { GoatBotCompat } from "./bot/goatbot/index.js";
 import { AntiBan } from "./func/antiban.js";
 import { createDatabase } from "./database/database.js";
 import { startDashboard } from "./dashboard/dashboard.js";
-import { createLogger } from "./logger/logger.js";
+import { createLogger, printOnlineBanner } from "./logger/logger.js";
 import { HttpsProxyAgent } from "https-proxy-agent";
 import pino from "pino";
 import { EXIT_FATAL, EXIT_LISTEN_RESTART } from "./func/supervisor.js";
@@ -292,6 +292,10 @@ export async function start() {
       if (antiban.inQuietPeriod())
         logger.warn(`New pairing quiet period: no replies for another ${Math.ceil(antiban.quietRemainingMs() / 60000)} min (anti-ban)`);
       const me = maskNumber(sock.user?.id);
+      if (!start._bannerShown) {
+        start._bannerShown = true;
+        printOnlineBanner(config.botName);
+      }
       logger.success(`Connected: ${config.botName} is online${me ? ` (${me})` : ""} - type ${config.prefix}menu to test`);
       if (config.applyNickNameToProfile && config.nickNameBot) {
         sock.updateProfileName(config.nickNameBot).catch(() => {});

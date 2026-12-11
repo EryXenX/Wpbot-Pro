@@ -27,6 +27,45 @@ function formatFields(obj) {
   return parts.length ? ` (${parts.join(" ")})` : "";
 }
 
+const MAX_LOG_LINES = 200;
+const logBuffer = [];
+
+export function redactLogLine(line) {
+  return String(line)
+    .replace(/(\d{7,15})(?::\d+)?@(?:s\.whatsapp\.net|lid|g\.us)/g, (m, n) => `${n.slice(0, 4)}*****${n.slice(-2)}`)
+    .replace(/\b\d{10,15}\b/g, (n) => `${n.slice(0, 4)}*****${n.slice(-2)}`)
+    .replace(/(pairing code[:\s]+)[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}/gi, "$1********")
+    .replace(/\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/g, "********");
+}
+
+export function pushLogLine(line) {
+  logBuffer.push(redactLogLine(line));
+  if (logBuffer.length > MAX_LOG_LINES) logBuffer.splice(0, logBuffer.length - MAX_LOG_LINES);
+}
+
+export function getRecentLogs(limit = 50) {
+  return logBuffer.slice(-Math.max(1, Math.min(limit, MAX_LOG_LINES)));
+}
+
+export const ONLINE_BANNER = [
+  "███████╗██████╗░██╗░░░██╗██╗░░██╗███████╗███╗░░██╗██╗░░██╗",
+  "██╔════╝██╔══██╗╚██╗░██╔╝╚██╗██╔╝██╔════╝████╗░██║╚██╗██╔╝",
+  "█████╗░░██████╔╝░╚████╔╝░░╚███╔╝░█████╗░░██╔██╗██║░╚███╔╝░",
+  "██╔══╝░░██╔══██╗░░╚██╔╝░░░██╔██╗░██╔══╝░░██║╚████║░██╔██╗░",
+  "███████╗██║░░██║░░░██║░░░██╔╝╚██╗███████╗██║░╚███║██╔╝╚██╗",
+  "╚══════╝╚═╝░░╚═╝░░░╚═╝░░░╚═╝░░╚═╝╚══════╝╚═╝░░╚══╝╚═╝░░╚═╝",
+].join("\n");
+
+export function printOnlineBanner(botName = "Wpbot-Pro") {
+  for (const line of ONLINE_BANNER.split("\n")) {
+    console.log(line);
+    pushLogLine(line);
+  }
+  const online = `${botName} is online - bot connected successfully`;
+  console.log(online);
+  pushLogLine(online);
+}
+
 function timeNow(timeZone) {
   try {
     return new Date().toLocaleTimeString("en-GB", { hour12: false, timeZone: timeZone || undefined });
@@ -60,6 +99,7 @@ export function createLogger(level = "info", bindings = {}, timeZone = "") {
     if (!message && fields.err) message = String(fields.err);
     const tag = TAGS[name] || " INFO";
     const plain = `[${timeNow(timeZone)}] [${tag}] ${message}${formatFields(fields)}`;
+    pushLogLine(plain);
     const out = name === "error" || name === "fatal" ? console.error : name === "warn" ? console.warn : console.log;
     if (process.stdout.isTTY) out(`\x1b[${COLORS[name] || 36}m${plain}\x1b[0m`);
     else out(plain);
