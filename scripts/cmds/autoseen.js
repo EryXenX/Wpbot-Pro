@@ -1,6 +1,7 @@
 const fs = require("fs-extra");
 const path = __dirname + "/cache/autoseen.json";
 
+fs.ensureDirSync(__dirname + "/cache");
 if (!fs.existsSync(path)) {
   fs.writeFileSync(path, JSON.stringify({ status: true }, null, 2));
 }

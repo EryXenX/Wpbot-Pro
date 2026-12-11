@@ -315,30 +315,42 @@ export async function handleGroupParticipants({ sock, update, store, logger, goa
 }
 
 export async function handleReaction({ sock, reaction, goat, logger }) {
-
   if (config.selfListenEvent === false &&
       (reaction?.key?.fromMe || isSelfActor(sock, reaction?.key?.participant))) return;
   if (shouldLog(config.logEvents, "message_reaction"))
     logger?.info?.(`Reaction received: ${reaction?.reaction?.text || ""}`);
-  if (goat) await goat.handleReaction(reaction).catch((err) =>
-    logger?.error(`Script onReaction failed: ${err}`));
   const ru = config.reactUnsend;
-  if (!ru?.enable) return;
   const emoji = String(reaction?.reaction?.text || "").replace(/\uFE0F/g, "");
   const key = reaction?.key;
-  const emojis = (ru.emojis || []).map((e) => String(e).replace(/\uFE0F/g, ""));
-  if (!emoji || !key?.remoteJid || !emojis.includes(emoji)) return;
-  const reactors = [key.participantAlt, key.participant, key.remoteJidAlt, key.remoteJid];
-  const allowed = key.fromMe || reactors.some((r) => isOwner(r) || isOwnJid(sock, r));
-  if (ru.onlyAdmin && !allowed) return;
-  const target = reaction.reaction.key;
-  if (!target?.id) return;
-  const ownTarget = target.fromMe || isOwnJid(sock, target.participant) ||
-    goat?.sentIds?.has(String(target.id)) || goat?.keyStore?.get(String(target.id))?.fromMe;
-  if (!ownTarget) return;
-  const deleteKey = deleteKeyFor(sock, key.remoteJid, target.id, target);
-  await sock.sendMessage(key.remoteJid, { delete: deleteKey }).catch((err) =>
-    logger?.warn(`React-unsend failed: ${err}`));
+  const emojis = (ru?.emojis || []).map((e) => String(e).replace(/\uFE0F/g, ""));
+  if (ru?.enable && emoji && key?.remoteJid && emojis.includes(emoji)) {
+    const reactors = [key.participantAlt, key.participant, key.remoteJidAlt, key.remoteJid];
+    const noAdminsConfigured = !(config.adminBot || []).length;
+    const allowed = key.fromMe || noAdminsConfigured || reactors.some((r) => isOwner(r) || isOwnJid(sock, r));
+    const target = reaction.reaction.key;
+    const ownTarget = target?.id && (target.fromMe || isOwnJid(sock, target.participant) ||
+      goat?.sentIds?.has(String(target.id)) || goat?.keyStore?.get(String(target.id))?.fromMe ||
+      goat?.msgStore?.get(String(target.id))?.key?.fromMe);
+    if (ru.onlyAdmin && !allowed) {
+      logger?.info?.("React-unsend blocked: reactor is not adminBot/owner");
+    } else if (!ownTarget) {
+      logger?.info?.("React-unsend blocked: target is not a bot message");
+    } else {
+      const deleteKey = deleteKeyFor(sock, key.remoteJid, target.id, target);
+      try {
+        await sock.sendMessage(key.remoteJid, { delete: deleteKey });
+        goat?.sentIds?.delete(String(target.id));
+        goat?.keyStore?.delete(String(target.id));
+        goat?.msgStore?.delete(String(target.id));
+        logger?.info?.("React-unsend: bot message deleted");
+        return;
+      } catch (err) {
+        logger?.warn(`React-unsend failed: ${err}`);
+      }
+    }
+  }
+  if (goat) await goat.handleReaction(reaction).catch((err) =>
+    logger?.error(`Script onReaction failed: ${err}`));
 }
 
 export async function handleGroupUpdate({ sock, updates, goat, logger }) {

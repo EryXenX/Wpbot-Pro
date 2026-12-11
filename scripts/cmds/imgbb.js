@@ -7,7 +7,10 @@ async function attachmentToBuffer(att) {
   if (!att) throw new Error("no attachment");
   if (Buffer.isBuffer(att)) return att;
   if (att._wa) {
-    const streams = await global.utils.getStreamsFromAttachment([att]);
+    const streams = await Promise.race([
+      global.utils.getStreamsFromAttachment([att]),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("WhatsApp image download timed out")), 30000)),
+    ]);
     const first = streams && streams[0];
     if (Buffer.isBuffer(first)) return first;
     if (first && typeof first.pipe === "function") {
@@ -37,9 +40,14 @@ module.exports = {
 
   onStart: async function ({ api, event, message }) {
     const reply = async (body) => {
-      if (message?.reply) return message.reply(body);
-      return api.sendMessage(body, event.threadID, event.messageID);
+      try {
+        if (message?.reply) return await message.reply(body);
+      } catch (err) {
+        console.error("ImgBB reply failed, retrying direct:", err?.message || err);
+      }
+      return api.sendMessage(body, event.threadID, event.messageID, { exempt: true });
     };
+    console.log("ImgBB: command received, quoted attachments:", event.messageReply?.attachments?.length || 0, "own attachments:", event.attachments?.length || 0);
     try {
       const attachments = event.messageReply?.attachments?.length
         ? event.messageReply.attachments

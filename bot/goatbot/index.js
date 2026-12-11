@@ -414,7 +414,7 @@ export class GoatBotCompat {
         const handler = await this._hook(() => mod.onAnyEvent(this._context(mod, event, args, { role })));
         if (typeof handler === "function") await this._hook(handler);
       } catch (err) {
-        await this.api.sendMessage(this._errText(event, "handlerEvents.errorOccurred7", mod.config.name, err), event.threadID, event.messageID, { exempt: true }).catch(() => {});
+        this.logger.warn?.(`onFirstChat/onChat ${mod.config.name} error: ${err.message}`);
       }
     }
 
@@ -457,7 +457,7 @@ export class GoatBotCompat {
           }
         }
       } catch (err) {
-        await this.api.sendMessage(this._errText(event, "handlerEvents.errorOccurred2", mod.config.name, err), event.threadID, event.messageID, { exempt: true }).catch(() => {});
+        this.logger.warn?.(`onChat ${mod.config.name} error: ${err.message}`);
       }
     }
 
@@ -478,7 +478,7 @@ export class GoatBotCompat {
         sender: event.senderID, chatJid: event.threadID,
         commandName: mod.config.name, isOwner: role >= 2,
       });
-      if (!gate.ok) return true;
+      if (!gate.ok) { this.logger.info?.(`Anti-ban gate blocked ${mod.config.name}: ${gate.reason}`); await this.api.sendMessage(`⏳ Please wait a few seconds and try /${mod.config.name} again.`, event.threadID, event.messageID, { exempt: true }).catch(() => {}); return true; }
     }
     const needRole = this._roleConfig(mod, event).onStart;
     if (role < needRole) {
@@ -560,7 +560,7 @@ export class GoatBotCompat {
         if (typeof handler === "function") await handler();
       } catch (err) {
         this.logger.warn?.(`Event ${mod.config.name} error: ${err.message}`);
-        await this.api.sendMessage(this._errText(event, "handlerEvents.errorOccurred5", mod.config.name, err), event.threadID).catch(() => {});
+        this.logger.warn?.(`onEvent ${mod.config.name} error: ${err.message}`);
       }
     }
   }
@@ -579,7 +579,7 @@ export class GoatBotCompat {
         const handler = await mod.onEvent(this._context(mod, event, []));
         if (typeof handler === "function") await handler();
       } catch (err) {
-        await this.api.sendMessage(this._errText(event, "handlerEvents.errorOccurred6", mod.config.name, err), event.threadID).catch(() => {});
+        this.logger.warn?.(`onEvent ${mod.config.name} error: ${err.message}`);
       }
     }
   }
@@ -603,31 +603,31 @@ export class GoatBotCompat {
       isGroup: isGroup(reaction?.key?.remoteJid || ""),
     };
     const registered = this.onReaction.get(String(targetID));
-    if (registered && !registered.commandName) {
-      await this.api.sendMessage(this._L(event, "handlerEvents.cannotFindCommandName"), event.threadID, targetID).catch(() => {});
+    if (!registered) return;
+    if (!registered.commandName) {
+      this.logger.warn?.(`onReaction for ${targetID} has no commandName`);
       return;
     }
-    const mods = registered
-      ? [this.commands.get(String(registered.commandName || "").toLowerCase())].filter(Boolean)
-      : [...new Set(this.commands.values())].filter((m) => typeof m.onReaction === "function");
-    if (registered && !mods.length) {
-      await this.api.sendMessage(this._L(event, "handlerEvents.cannotFindCommand", registered.commandName), event.threadID, targetID).catch(() => {});
+    const mods = [this.commands.get(String(registered.commandName || "").toLowerCase())].filter(Boolean);
+    if (!mods.length) {
+      this.logger.warn?.(`onReaction command not found: ${registered.commandName}`);
       return;
     }
+    const Reaction = { ...registered, messageID: registered.messageID || targetID, data: registered.data || {} };
     const role = await this._roleOf(event);
     const hide = this._hideNoti(event);
     for (const mod of mods) {
       const needRole = this._roleConfig(mod, event).onReaction;
       if (needRole > role) {
-        if (!hide.needRoleToUseCmdOnReaction)
-          await this.api.sendMessage(this._L(event, needRole === 1 ? "handlerEvents.onlyAdminToUseOnReaction" : "handlerEvents.onlyAdminBot2ToUseOnReaction", mod.config.name), event.threadID, targetID).catch(() => {});
+        this.logger.info?.(`onReaction ${mod.config.name} blocked: role ${role} < ${needRole}`);
         continue;
       }
       if (await this._gate(event, mod.config.name, role)) continue;
       try {
-        await mod.onReaction(this._context(mod, event, [], { role, Reaction: registered || {}, Reply: registered || {} }));
+        await mod.onReaction(this._context(mod, event, [], { role, Reaction, Reply: Reaction }));
+        this.onReaction.delete(String(targetID));
       } catch (err) {
-        await this.api.sendMessage(this._errText(event, "handlerEvents.errorOccurred4", mod.config.name, err), event.threadID, targetID).catch(() => {});
+        this.logger.warn?.(`onReaction ${mod.config.name} error: ${err.message}`);
       }
     }
   }
