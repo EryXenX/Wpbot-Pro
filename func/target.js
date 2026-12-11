@@ -1,5 +1,3 @@
-// Extract admin command target: mention > replied message sender > number arg.
-
 import { getMentioned, getQuoted, toJid } from "./utils.js";
 
 export function resolveTargets(msg, args) {

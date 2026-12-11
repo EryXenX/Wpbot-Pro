@@ -1,9 +1,3 @@
-// WhatsApp version of GoatBot-Pro database options: sqlite | json | mongodb.
-// A simple key-value document store: get(collection, id) / set / all / delete.
-// - sqlite: Node's built-in node:sqlite (no separate package needed), data/bot.sqlite
-// - json: atomic write JSON file, data/db-kv.json
-// - mongodb: real MongoDB driver, connection string only from env MONGODB_URI
-
 import fs from "node:fs";
 import path from "node:path";
 
@@ -120,8 +114,6 @@ export class MongoBackend {
   }
 }
 
-// Builds backend per config.database. On mongodb failure, sqlite fallback + warning
-// (so the bot doesn't fully stop because of the database).
 export async function createDatabase(config, logger) {
   const type = config.database?.type || "sqlite";
   let backend;

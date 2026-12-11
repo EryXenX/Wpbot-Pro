@@ -1,6 +1,3 @@
-// WhatsApp equivalent of GoatBot uid: WhatsApp number + JID instead of
-// Facebook UID. nativeOverride — the native one runs instead of the drop-in.
-
 import { getMentioned, getQuoted, jidNumber, toJid } from "../../func/utils.js";
 
 export default {

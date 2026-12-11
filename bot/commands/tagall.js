@@ -1,7 +1,3 @@
-// WhatsApp equivalent of GoatBot tag: mentions everyone in the group.
-// Group admin only (role 1) due to spam/ban risk, at most
-// 512 people per message (the rest are skipped, with a note). nativeOverride.
-
 import { jidNumber } from "../../func/utils.js";
 
 const MAX_MENTIONS = 512;

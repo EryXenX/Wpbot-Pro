@@ -1,7 +1,3 @@
-// WhatsApp Bot — all GoatBot-Pro systems with WhatsApp equivalents (Baileys).
-// Run: npm start → QR scan or pairing code (config.json / env).
-// ⚠️ Unofficial bot: anti-ban layer exists, still no 100% ban-free guarantee possible.
-
 import makeWASocket, {
   useMultiFileAuthState,
   DisconnectReason,
@@ -32,15 +28,14 @@ const logger = createLogger(config.logLevel);
 const startedAt = Date.now();
 let reconnectTries = 0;
 let consecutive440 = 0;
-let cachedWaVersion; // don't fetch latest version on every reconnect (docs: not recommended)
+let cachedWaVersion;
 const groupCache = new GroupMetadataCache();
 const messageCache = new MessageCache();
 const msgRetryCounterCache = new TtlCache({ ttlMs: 3600000, max: 2000 });
-let restartListenPending = false; // planned restartListen — won't consume reconnect budget
+let restartListenPending = false;
 let dashboardStarted = false;
 let timersStarted = false;
 
-// When the session was first created — for warmup mode calculation
 function accountCreatedAt() {
   try {
     return fs.statSync(path.join(config.sessionDir, "creds.json")).birthtimeMs || null;
@@ -71,7 +66,6 @@ async function notifyListenError(text) {
   }
 }
 
-// autoRestart (ms or cron "m h * * *"), keepAlive, autoUptime — per GoatBot config
 function startTimers() {
   if (timersStarted) return;
   timersStarted = true;
@@ -108,7 +102,7 @@ function startTimers() {
   if (config.autoUptime?.enable && uptimeUrl) {
     setInterval(() => ping(uptimeUrl), (config.autoUptime.timeInterval || 180) * 1000).unref?.();
   }
-  // backup: daily data/backup-<date>.json (db + goatbot-data)
+
   const doBackup = () => {
     try {
       fs.mkdirSync(config.dataDir, { recursive: true });
@@ -124,7 +118,7 @@ function startTimers() {
 }
 
 export async function start() {
-  // .bot.pid lock: prevents double-instance on same session (equivalent part of GoatBot supervisor)
+
   if (!start._locked) {
     start._locked = true;
     try {
@@ -134,7 +128,7 @@ export async function start() {
       fs.writeFileSync(pidFile, String(process.pid));
       process.on("exit", () => { try { fs.unlinkSync(pidFile); } catch {} });
     } catch {}
-    // bot/custom.js hook (GoatBot custom.js equivalent)
+
     try {
       const custom = await import("./bot/custom.js");
       await custom.default?.({ config, logger });
@@ -173,8 +167,7 @@ export async function start() {
   if (cachedWaVersion === undefined)
     cachedWaVersion = (await fetchLatestBaileysVersion().catch(() => ({}))).version || null;
   const agent = config.proxy ? new HttpsProxyAgent(config.proxy) : undefined;
-  // syncFullHistory=false, markOnlineOnConnect=false, cachedGroupMetadata,
-  // getMessage, shouldIgnoreJid(status/newsletter) — func/socket-config.js
+
   const sock = makeWASocket(buildSocketConfig({
     config, version: cachedWaVersion || undefined, agent, auth: state,
     logger: pino({ level: "silent" }), Browsers, groupCache, messageCache, msgRetryCounterCache,
@@ -188,7 +181,7 @@ export async function start() {
         console.log(`\n🔑 Pairing code: ${code}\nEnter this code in WhatsApp > Linked devices > Link with phone number.\n`);
       } catch (err) {
         logger.error({ err: String(err) }, "pairing code failed");
-        if (n < 2) setTimeout(() => tryPair(n + 1), 30000); // requesting pairing codes repeatedly = spam signal
+        if (n < 2) setTimeout(() => tryPair(n + 1), 30000);
       }
     };
     setTimeout(() => tryPair(), 3000);
@@ -197,7 +190,6 @@ export async function start() {
   goat.setSock(sock);
   sock.ev.on("creds.update", saveCreds);
 
-  // restartListen: restart connection at intervals (default off)
   if (config.restartListen?.enable) {
     setTimeout(() => {
       if (config.restartListen.logNoti) logger.info("restartListen: connection restart");
@@ -223,7 +215,7 @@ export async function start() {
       if (config.applyNickNameToProfile && config.nickNameBot) {
         sock.updateProfileName(config.nickNameBot).catch(() => {});
       }
-      // database.autoSyncWhenStart: only once per process (not again on reconnect)
+
       if (!start._threadSynced) {
         start._threadSynced = true;
         syncThreadsOnStart({ sock, goat, config, logger }).catch((err) =>
@@ -235,15 +227,13 @@ export async function start() {
       logger.warn({ status }, "connection closed");
       if (status === 440) consecutive440++; else consecutive440 = 0;
       const verdict = classifyDisconnect(status, consecutive440);
-      // 401/402/403/406 logout/ban, repeated 440 — reconnecting makes the ban permanent
+
       if (status === DisconnectReason.loggedOut || verdict.action === "stop") {
         console.log(`❌ ${getLang("login.loggedOut", status)}`);
         notifyListenError(`WhatsApp bot logged out/banned (status ${status})`);
-        process.exit(EXIT_FATAL); // supervisor/host won't restart — ban would become permanent
+        process.exit(EXIT_FATAL);
       }
-      // autoRestartWhenListenError: instead of in-process reconnect, restart the whole process
-      // (via supervisor or host ON_FAILURE). If autoReconnect is on,
-      // that's tried first; process restart only when its limit is exhausted.
+
       const listenRestart = () => {
         notifyListenError("WhatsApp bot listen error — process restart");
         process.exit(config.autoRestartWhenListenError ? EXIT_LISTEN_RESTART : EXIT_FATAL);
@@ -259,12 +249,12 @@ export async function start() {
       }
       let delay;
       if (restartListenPending) {
-        // planned restart: after delayAfterStopListening, without consuming budget
+
         restartListenPending = false;
         delay = config.restartListen?.delayAfterStopListening ?? 2000;
       } else {
         reconnectTries++;
-        // exponential backoff + jitter: 5s, 10s, 20s... max 5min
+
         const base = config.optionsWa?.reconnectBaseDelayMs || 5000;
         delay = Math.max(verdict.minDelayMs || 0, Math.min(base * 2 ** (reconnectTries - 1), 300000)) + Math.floor(Math.random() * 2000);
       }

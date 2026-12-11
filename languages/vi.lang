@@ -1,4 +1,3 @@
-# WhatsApp bot language file (Vietnamese) — GoatBot-Pro .lang format, own translation
 handler.commandNotFound=Không tìm thấy lệnh "%1". Gõ %2help để xem tất cả lệnh.
 handler.adminOnly=Hiện chỉ quản trị viên bot mới dùng được bot.
 handler.needRole=Bạn cần quyền %1 để dùng lệnh này.

@@ -1,6 +1,3 @@
-// Download command — placeholder for now. The real downloader (yt-dlp / API) will be added later,
-// then only this file's run() needs to change, the rest of the bot stays untouched.
-
 export default {
   config: {
     name: "download",

@@ -1,7 +1,3 @@
-// WhatsApp shim for GoatBot-Pro's Facebook `api` + `message` objects.
-// What WhatsApp can really do is done via Baileys; Facebook-only
-// things (getAppState, changeThreadColor...) give a clear error — no silent faking.
-
 import fs from "node:fs";
 import { jidNumber, toJid, isGroup } from "../../func/utils.js";
 
@@ -11,8 +7,6 @@ export const FB_ONLY = new Set([
   "setOptions", "getThreadHistory",
 ]);
 
-// threadID -> WhatsApp JID. Group threadIDs are kept as JIDs;
-// for user threadIDs it's the number, we build the JID.
 export function threadToJid(threadID) {
   const t = String(threadID || "");
   if (t.includes("@")) return t;
@@ -33,8 +27,8 @@ function mediaKind(att) {
   if (/\.(mp4|mov|mkv|webm)$/.test(p)) return "video";
   if (/\.(mp3|ogg|wav|m4a|opus)$/.test(p)) return "audio";
   if (Buffer.isBuffer(att)) {
-    if (att[0] === 0x89 && att[1] === 0x50) return "image"; // PNG
-    if (att[0] === 0xff && att[1] === 0xd8) return "image"; // JPEG
+    if (att[0] === 0x89 && att[1] === 0x50) return "image";
+    if (att[0] === 0xff && att[1] === 0xd8) return "image";
     if (att.subarray(0, 4).toString() === "GIF8") return "image";
     if (att.subarray(4, 8).toString() === "ftyp") return "video";
     if (att.subarray(0, 3).toString() === "ID3" || att[0] === 0xff) return "audio";
@@ -56,7 +50,6 @@ async function attachmentBuffer(att) {
   throw new Error("attachment not understood (stream/buffer/path/url required)");
 }
 
-// GoatBot body (string | {body, attachment, mentions, sticker, url}) -> Baileys content
 export async function toWaContent(body) {
   if (typeof body === "string") return { text: body };
   if (!body || typeof body !== "object") return { text: String(body ?? "") };
@@ -69,7 +62,7 @@ export async function toWaContent(body) {
     return { sticker: await attachmentBuffer(body.sticker), mentions };
   }
   if (!atts.length) return { text, mentions };
-  // multiple attachments: first with caption, the rest sent by caller as separate messages
+
   const buf = await attachmentBuffer(atts[0]);
   const kind = mediaKind(atts[0]);
   const content = { [kind]: buf, mentions };
@@ -81,9 +74,7 @@ export async function toWaContent(body) {
 }
 
 export function makeApi(ctx) {
-  // ctx: { sock(), keyStore, nameOf(id), botNumber(), antiban?, groupCache?, messageCache? }
-  // ⚠️ GoatBot command sends also go through anti-ban queue/delay/guard —
-  // before, these were direct sock.sendMessage (all 162 commands bypassed!)
+
   const sock = () => {
     const s = ctx.sock();
     if (!s) throw new Error("WhatsApp socket not connected yet");
@@ -91,7 +82,7 @@ export function makeApi(ctx) {
   };
 
   async function sendMessage(body, threadID, callback, messageID) {
-    // overload: sendMessage(body, threadID, messageID) / (body, threadID, cb, messageID)
+
     if (typeof callback === "string") {
       messageID = callback;
       callback = null;
@@ -129,7 +120,7 @@ export function makeApi(ctx) {
     return info;
   }
 
-  const picCache = new Map(); // jid -> {url, ts} don't fetch profilePictureUrl repeatedly
+  const picCache = new Map();
   async function picUrl(jid) {
     const hit = picCache.get(jid);
     if (hit && Date.now() - hit.ts < 3600000) return hit.url;
@@ -214,17 +205,15 @@ export function makeApi(ctx) {
       if (typeof callback === "function") callback(null);
       return () => sock().sendPresenceUpdate?.("paused", threadToJid(threadID));
     },
-    // WhatsApp has no group nickname / thread color / emoji — instead of erroring,
-    // no-op, so commands like welcome don't break midway
+
     async changeNickname() { return false; },
     async changeThreadColor() { return false; },
     async changeThreadEmoji() { return false; },
-    // INBOX = groups the bot is in (groupFetchAllParticipating);
-    // OTHER/PENDING folders don't exist on WhatsApp — empty list
+
     async getThreadList(limit, _timestamp, tags) {
       if (tags?.length && !tags.includes("INBOX")) return [];
       if (!ctx.sock()?.groupFetchAllParticipating) return [];
-      // groupFetchAllParticipating is a heavy query — 5min cache
+
       if (api._threadListCache && Date.now() - api._threadListCache.ts < 300000)
         return api._threadListCache.value;
       const groups = await ctx.sock().groupFetchAllParticipating();
@@ -243,7 +232,6 @@ export function makeApi(ctx) {
     },
   };
 
-  // Unknown api.* calls get a clear Facebook-specific error
   return new Proxy(api, {
     get(target, prop) {
       if (prop in target) return target[prop];
@@ -255,7 +243,6 @@ export function makeApi(ctx) {
   });
 }
 
-// GoatBot's message object: reply / send / unsend / reaction / err / SyntaxError
 export function makeMessage(ctx, event, cmd) {
   const { api } = ctx;
   const guide = () => {

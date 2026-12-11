@@ -1,7 +1,3 @@
-// WhatsApp equivalent of GoatBot groupimage: changes the group picture
-// (updateProfilePicture on the group JID). Group admin only (role 1);
-// if the bot itself is not admin, WhatsApp will reject it — that is reported in a message.
-
 import { applyPicture } from "../../func/set-picture.js";
 
 export default {

@@ -1,4 +1,3 @@
-// GoatBot-Pro system port-এর test: config, language, database, anti-ban, selfListen।
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -19,7 +18,7 @@ test("config.json load: prefix, humanizer, antiBan, database, selfListen", () =>
   assert.equal(config.antiBan.enable, true);
   assert.ok(["sqlite", "json", "mongodb"].includes(config.database.type));
   assert.equal(config.selfListen, true);
-  assert.equal(config.database.uriMongodb, process.env.MONGODB_URI || ""); // env ছাড়া খালি
+  assert.equal(config.database.uriMongodb, process.env.MONGODB_URI || "");
   assert.ok(config.configCommands.envCommands.daily);
 });
 
@@ -85,8 +84,8 @@ test("anti-ban: per-user rate limit + command cooldown", () => {
   const cd = ab.checkCommand({ ...base, commandName: "ping" });
   assert.equal(cd.ok, false);
   assert.equal(cd.reason, "cooldown");
-  assert.equal(ab.checkCommand({ ...base, commandName: "menu" }).ok, true); // perCommand
-  assert.equal(ab.checkCommand({ ...base, commandName: "help" }).ok, false); // user rate 2/min
+  assert.equal(ab.checkCommand({ ...base, commandName: "menu" }).ok, true);
+  assert.equal(ab.checkCommand({ ...base, commandName: "help" }).ok, false);
   t += 61000;
   assert.equal(ab.checkCommand({ ...base, commandName: "ping" }).ok, true);
 });
@@ -136,6 +135,6 @@ test("selfListen on: own group command runs; off: ignored", async () => {
   assert.deepEqual(sent, ["pong"]);
   config.selfListen = false;
   await handleMessage({ sock, msg, commands, store, startedAt: Date.now(), logger: null, goat: null, antiban: null });
-  assert.deepEqual(sent, ["pong"]); // নতুন কিছু যায়নি
+  assert.deepEqual(sent, ["pong"]);
   config.selfListen = old;
 });

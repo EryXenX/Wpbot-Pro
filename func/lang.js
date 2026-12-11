@@ -1,6 +1,3 @@
-// GoatBot-Pro language system: languages/<code>.lang, key=text, %1 %2 placeholder।
-// Language chosen via config.json "language" field; falls back to en if key missing.
-
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,8 +18,6 @@ export function parseLang(text) {
   return out;
 }
 
-// Code from thread data goes straight into a path — to prevent traversal, only
-// ISO-style codes (en, bn, ar, hi, tl, vi, pt-br) accepted, everything else en fallback
 export function normalizeLangCode(code) {
   const c = String(code || "").trim().toLowerCase();
   return /^[a-z]{2,3}(-[a-z]{2})?$/.test(c) ? c : null;
@@ -53,12 +48,10 @@ export function loadLang(code) {
   return data;
 }
 
-// getLang("handler.cooldown", 5) / getLang("key", [a, b])
 export function getLang(key, ...args) {
   return getLangFor(config.language, key, ...args);
 }
 
-// Per-thread language (GoatBot threadData.data.lang)
 export function getLangFor(code, key, ...args) {
   const flat = args.length === 1 && Array.isArray(args[0]) ? args[0] : args;
   let text = loadLang(code || config.language)[key] ?? loadLang("en")[key] ?? key;
@@ -68,7 +61,6 @@ export function getLangFor(code, key, ...args) {
   return text;
 }
 
-// GoatBot getTime("DD/MM/YYYY HH:mm:ss") — for error templates
 export function formatTime(date = new Date()) {
   const p = (n) => String(n).padStart(2, "0");
   return `${p(date.getDate())}/${p(date.getMonth() + 1)}/${date.getFullYear()} ${p(date.getHours())}:${p(date.getMinutes())}:${p(date.getSeconds())}`;

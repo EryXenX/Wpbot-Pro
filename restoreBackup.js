@@ -1,4 +1,3 @@
-// Restores db.json + goatbot-data.json from the newest backup-*.json in the data/ folder.
 import fs from "node:fs";
 import path from "node:path";
 const dataDir = process.env.DATA_DIR || "./data";

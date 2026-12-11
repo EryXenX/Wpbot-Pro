@@ -1,8 +1,4 @@
-// WhatsApp equivalent of GoatBot groupname: changes the group name
-// (groupUpdateSubject). Group admin only (role 1); if the bot is not admin
-// or the name is too long, WhatsApp rejects it — that is reported in a message.
-
-const MAX_SUBJECT = 100; // WhatsApp group subject limit
+const MAX_SUBJECT = 100;
 
 export default {
   config: {

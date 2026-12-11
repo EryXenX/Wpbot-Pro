@@ -1,11 +1,3 @@
-// WhatsApp version of GoatBot-Pro's usersData / threadsData / globalData / dashBoardData.
-// Same method signatures. Behind it, per-model persistence:
-// each record is a separate row/document in the backend (goatbot_users/<id> etc.),
-// only changed records are written; JSON file stays as local backup.
-// If old single-blob ("goatbot"/"main") data exists, it migrates on first load.
-// Record shape like GoatBot's: user = { userID, name, exp, money?, data: {...} }
-// thread = { threadID, threadName, adminIDs, members, settings, data }
-
 import fs from "node:fs";
 import path from "node:path";
 
@@ -39,7 +31,7 @@ export class GoatDataStore {
     this.file = path.join(dataDir, "goatbot-data.json");
     this.data = { users: {}, threads: {}, global: {}, dashboard: {} };
     this._timer = null;
-    // last successfully written backend state (coll -> id -> JSON), for diffing
+
     this._persisted = Object.fromEntries(GOAT_COLLECTIONS.map((c) => [c, new Map()]));
     this._syncing = null;
     try {
@@ -58,25 +50,24 @@ export class GoatDataStore {
     for (const coll of GOAT_COLLECTIONS) {
       const records = await this.backend.all(backendColl(coll)).catch(() => null);
       if (records && Object.keys(records).length) {
-        // per-record data is authoritative
+
         this.data[coll] = records;
         this._persisted[coll] = new Map(
           Object.entries(records).map(([id, rec]) => [String(id), JSON.stringify(rec)])
         );
       } else if (legacy?.[coll] && Object.keys(legacy[coll]).length) {
         this.data[coll] = legacy[coll];
-        migrated = true; // _persisted empty -> per-record write on next sync
+        migrated = true;
       }
     }
     if (migrated) await this._syncBackend().catch(() => {});
   }
-  // Writes only changed/new records, deletes removed records from backend too.
-  // Even direct object mutation + save() is caught by the diff.
+
   async _syncBackend() {
     if (!this.backend) return;
     if (this._syncing) return this._syncing;
     const run = (async () => {
-      // if mutation happens during sync, another pass (max 5, to avoid loops)
+
       for (let pass = 0; pass < 5; pass++) {
         let changed = false;
         for (const coll of GOAT_COLLECTIONS) {
@@ -101,7 +92,7 @@ export class GoatDataStore {
     this._syncing = run.finally(() => { this._syncing = null; });
     return this._syncing;
   }
-  // Wait until pending backend writes finish (for test/shutdown)
+
   async flush() {
     clearTimeout(this._timer);
     await this._syncBackend();
@@ -118,8 +109,6 @@ export class GoatDataStore {
   }
 }
 
-// Builds a GoatBot-style accessor for one collection.
-// makeDefault(id) gives the shape of a new record.
 function accessor(store, collection, makeDefault, extra = {}) {
   const coll = () => store.data[collection];
   const ensure = (id) => {
@@ -128,7 +117,7 @@ function accessor(store, collection, makeDefault, extra = {}) {
     return coll()[id];
   };
   return {
-    // get(id) -> whole record | get(id, "data.money") -> that path | get(id, path, default)
+
     async get(id, pathKey, defaultValue) {
       const rec = ensure(id);
       if (extra.onGet) await extra.onGet(rec, String(id)).catch(() => {});
@@ -136,8 +125,7 @@ function accessor(store, collection, makeDefault, extra = {}) {
       const v = getPath(rec, pathKey);
       return v === undefined ? defaultValue : v;
     },
-    // set(id, {money: 5}, "data") -> data.money = 5 (GoatBot's actual usage)
-    // set(id, {data: {...}}) / set(id, value, "settings.sendWelcomeMessage")
+
     async set(id, data, pathKey) {
       const rec = ensure(id);
       if (pathKey != null) {
@@ -161,16 +149,12 @@ function accessor(store, collection, makeDefault, extra = {}) {
       store.save();
     },
     async refreshInfo() {
-      return true; // on WhatsApp, metadata refreshes on onGet itself
+      return true;
     },
     ...extra.methods?.(ensure, store),
   };
 }
 
-// Per-model controller (threadModel/userModel/globalModel/dashBoardModel):
-// Previously null was passed in command context. Self-written equivalent — find/findAll
-// (matching filter object), create, update (id or filter), bulkWrite
-// (insertOne/updateOne/deleteOne or plain record array = upsert), delete.
 const MODEL_ID_KEYS = { users: "userID", threads: "threadID", global: "key", dashboard: "userID" };
 
 function matchesFilter(rec, filter) {
@@ -277,7 +261,7 @@ export function makeDataLayers(store, hooks = {}) {
       data: {},
     }),
     {
-      // for groups, fills threadName/adminIDs/participantIDs from live metadata
+
       onGet: async (rec, id) => {
         if (hooks.threadInfo && id.endsWith("@g.us")) {
           const info = await hooks.threadInfo(id);

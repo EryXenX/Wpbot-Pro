@@ -1,7 +1,3 @@
-// WhatsApp equivalent of GoatBot setavt: changes the bot's own profile picture
-// (updateProfilePicture). Owner only since it is the bot account's profile
-// (role 2). Run it by replying to an image or putting the command in the caption.
-
 import { applyPicture } from "../../func/set-picture.js";
 import { jidNumber } from "../../func/utils.js";
 

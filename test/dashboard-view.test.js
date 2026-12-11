@@ -1,9 +1,8 @@
-// Dashboard status view test — আসল local HTTP, WhatsApp login নাই।
 import test from "node:test";
 import assert from "node:assert/strict";
 import { startDashboard } from "../dashboard/dashboard.js";
 
-test("dashboard view: token ছাড়া 401, token-এ status+command list, escape হয়, token body-তে নাই", async () => {
+test("dashboard view: 401 without token, status+command list with token, escaping works, token not in body", async () => {
   const config = {
     botName: "Wp<script>bot",
     prefix: "/",
@@ -38,8 +37,8 @@ test("dashboard view: token ছাড়া 401, token-এ status+command list, 
     assert.match(html, /&lt;img src=x&gt;/);
     assert.match(html, /1h 1m/);
     assert.match(html, /Warmup<\/th><td>yes/);
-    assert.ok(!html.includes("secret-token-123"), "token HTML body-তে থাকবে না");
-    assert.ok(!html.includes("<script>bot"), "botName unescaped থাকবে না");
+    assert.ok(!html.includes("secret-token-123"), "token must not be in HTML body");
+    assert.ok(!html.includes("<script>bot"), "botName must not be unescaped");
 
     const api = await fetch(`${base}/api/status`, { headers: { "x-dashboard-token": "secret-token-123" } });
     const json = await api.json();

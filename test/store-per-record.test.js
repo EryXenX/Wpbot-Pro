@@ -1,5 +1,3 @@
-// Native Store (economy/group) per-record backend persistence test।
-// আসল WhatsApp login নাই — fake in-memory backend + আসল sqlite smoke।
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -28,7 +26,7 @@ function fakeBackend(seed = {}) {
   };
 }
 
-test("store: legacy blob migrate হয়ে per-record হয়, পরে per-record authoritative", async () => {
+test("store: legacy blob migrates to per-record, then per-record is authoritative", async () => {
   const backend = fakeBackend({
     store: { main: {
       users: { "111@s.whatsapp.net": { balance: 700, lastDaily: 5 } },
@@ -47,7 +45,7 @@ test("store: legacy blob migrate হয়ে per-record হয়, পরে pe
   assert.equal(store2.balance("111@s.whatsapp.net"), 700);
 });
 
-test("store: শুধু বদলানো record লেখা হয়, delete backend-এও যায়, direct mutate ধরা পড়ে", async () => {
+test("store: only changed records written, deletes reach backend too, direct mutation caught", async () => {
   const backend = fakeBackend();
   const store = new Store(tmp(), backend);
   await store.initFromBackend();
@@ -57,10 +55,10 @@ test("store: শুধু বদলানো record লেখা হয়, dele
   await store.flush();
   assert.equal(backend.data.store_users["111@s.whatsapp.net"].balance, 100);
   assert.equal(backend.data.store_groups["9@g.us"].antilink, true);
-  assert.equal(backend.data.store, undefined); // আর blob লেখা হয় না
+  assert.equal(backend.data.store, undefined);
 
   backend.ops.length = 0;
-  store.data.users["111@s.whatsapp.net"].balance = 123; // সরাসরি mutate
+  store.data.users["111@s.whatsapp.net"].balance = 123;
   delete store.data.users["222@s.whatsapp.net"];
   await store.flush();
   assert.deepEqual(backend.ops.sort(), [
@@ -70,7 +68,7 @@ test("store: শুধু বদলানো record লেখা হয়, dele
   assert.equal(backend.data.store_users["222@s.whatsapp.net"], undefined);
 });
 
-test("store: আসল sqlite backend-এ per-record row + reload", async () => {
+test("store: real sqlite backend per-record rows + reload", async () => {
   const dir = tmp();
   const backend = new SqliteBackend(dir);
   await backend.init();
@@ -85,7 +83,7 @@ test("store: আসল sqlite backend-এ per-record row + reload", async () => 
 
   const backend2 = new SqliteBackend(dir);
   await backend2.init();
-  const store2 = new Store(tmp(), backend2); // খালি dir: শুধু backend থেকে আসবে
+  const store2 = new Store(tmp(), backend2);
   await store2.initFromBackend();
   assert.equal(store2.balance("111@s.whatsapp.net"), 250);
   assert.equal(store2.group("9@g.us").welcome, false);

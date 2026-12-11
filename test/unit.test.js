@@ -1,4 +1,3 @@
-// Unit test — QR / WhatsApp login ছাড়াই চলে: npm test
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -9,7 +8,7 @@ import { Store, DAY_MS } from "../database/store.js";
 import { loadCommands, listByCategory } from "../bot/commandLoader.js";
 import { handleMessage } from "../bot/handler.js";
 
-test("parseCommand prefix দিয়ে নাম+args বের করে", () => {
+test("parseCommand extracts name+args with prefix", () => {
   assert.deepEqual(parseCommand("/kick @user spam", "/"), {
     name: "kick",
     args: ["@user", "spam"],
@@ -20,11 +19,11 @@ test("parseCommand prefix দিয়ে নাম+args বের করে", (
   assert.equal(parseCommand("/PING", "/").name, "ping");
 });
 
-test("hasLink link ধরে, সাধারণ text ধরে না", () => {
-  assert.equal(hasLink("দেখো https://example.com"), true);
+test("hasLink detects links, not plain text", () => {
+  assert.equal(hasLink("look https://example.com"), true);
   assert.equal(hasLink("join chat.whatsapp.com/abc"), true);
   assert.equal(hasLink("www.google.com"), true);
-  assert.equal(hasLink("আসসালামু আলাইকুম ভাই"), false);
+  assert.equal(hasLink("hello brother"), false);
 });
 
 test("getText / toJid", () => {
@@ -34,7 +33,7 @@ test("getText / toJid", () => {
   assert.equal(toJid(""), null);
 });
 
-test("economy: daily একবার, 24h পর আবার", () => {
+test("economy: daily once, again after 24h", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wa-bot-"));
   const store = new Store(dir);
   const jid = "8801000000000@s.whatsapp.net";
@@ -64,20 +63,20 @@ test("group setting default + toggle persist", () => {
   assert.equal(new Store(dir).group(g).antilink, true);
 });
 
-test("সব command load হয়, দরকারিগুলো আছে", async () => {
+test("all commands load, required ones present", async () => {
   const commands = await loadCommands();
   for (const name of [
     "help", "menu", "ping", "kick", "add", "promote", "demote",
     "antilink", "welcome", "balance", "daily", "sticker", "download",
   ]) {
-    assert.ok(commands.has(name), `${name} command নাই`);
+    assert.ok(commands.has(name), `${name} command missing`);
   }
-  assert.ok(commands.has("bal"), "alias bal নাই");
+  assert.ok(commands.has("bal"), "alias bal missing");
   const cats = listByCategory(commands);
   assert.ok(cats.has("group") && cats.has("economy") && cats.has("media"));
 });
 
-test("handler: /ping-এ reply যায়, অজানা command-এ GoatBot suggestion", async () => {
+test("handler: reply to /ping, GoatBot suggestion for unknown command", async () => {
   const commands = await loadCommands();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wa-bot-"));
   const store = new Store(dir);
@@ -104,7 +103,7 @@ test("handler: /ping-এ reply যায়, অজানা command-এ GoatBot
   assert.ok(sent.some((s) => String(s.content.text).includes("Command Not Found")));
 });
 
-test("handler: anti-link on থাকলে non-admin-এর link delete হয়", async () => {
+test("handler: non-admin link deleted when anti-link is on", async () => {
   const commands = await loadCommands();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wa-bot-"));
   const store = new Store(dir);
@@ -126,6 +125,6 @@ test("handler: anti-link on থাকলে non-admin-এর link delete হয�
     store,
     startedAt: Date.now(),
   });
-  assert.ok(sent.some((c) => c.delete), "delete পাঠানো হয়নি");
+  assert.ok(sent.some((c) => c.delete), "delete was not sent");
   assert.ok(sent.some((c) => String(c.text || "").includes("anti-link")));
 });

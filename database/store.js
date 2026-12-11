@@ -1,11 +1,3 @@
-// JSON file database — economy balance/daily and group settings (anti-link, welcome).
-// Atomic write (tmp file + rename), so the file isn't corrupted even on crash.
-// With a backend (sqlite/mongodb/json-kv), per-record persistence:
-// each user/group is a separate row (store_users/<jid>, store_groups/<jid>),
-// only changed records are written, deletes go to the backend too.
-// If old single-blob ("store"/"main") exists, it migrates on first load,
-// then per-record is authoritative (same rule as GoatDataStore).
-
 import fs from "node:fs";
 import path from "node:path";
 
@@ -32,12 +24,11 @@ export class Store {
         }
       }
     } catch {
-      // on corrupt file, start with empty database — bot won't stop
+
       this.data = { users: {}, groups: {} };
     }
   }
 
-  // if a database backend (sqlite/mongodb) exists, load from there
   async initFromBackend() {
     if (!this.backend) return;
     const legacy = await this.backend.get("store", "main").catch(() => null);
@@ -51,7 +42,7 @@ export class Store {
         );
       } else if (legacy?.[coll] && Object.keys(legacy[coll]).length) {
         this.data[coll] = legacy[coll];
-        migrated = true; // _persisted empty -> per-record write on sync
+        migrated = true;
       }
     }
     if (migrated) await this._syncBackend().catch(() => {});
@@ -121,12 +112,11 @@ export class Store {
     return u.balance;
   }
 
-  // Daily reward: once per 24 hours. now injectable for tests.
   claimDaily(jid, now = Date.now(), reward = null) {
     const u = this.user(jid);
     const wait = u.lastDaily ? u.lastDaily + DAY_MS - now : 0;
     if (wait > 0) return { ok: false, waitMs: wait, balance: u.balance };
-    const amount = reward ?? (100 + Math.floor(Math.random() * 401)); // 100–500
+    const amount = reward ?? (100 + Math.floor(Math.random() * 401));
     u.balance += amount;
     u.lastDaily = now;
     this.save();

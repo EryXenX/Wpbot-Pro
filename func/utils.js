@@ -1,5 +1,3 @@
-// Small helpers — JID, extracting message text, detecting links, parsing commands.
-
 export function jidNumber(jid) {
   return String(jid || "").split("@")[0].split(":")[0].replace(/\D/g, "");
 }
@@ -13,7 +11,6 @@ export function isGroup(jid) {
   return String(jid || "").endsWith("@g.us");
 }
 
-// Unwraps ephemeral/viewOnce/documentWithCaption wrapper to the real message
 export function unwrapMessage(message) {
   let m = message || {};
   for (let i = 0; i < 5; i++) {
@@ -29,7 +26,6 @@ export function unwrapMessage(message) {
   return m;
 }
 
-// Extracts plain text from all message types
 export function getText(msg) {
   const m = unwrapMessage(msg?.message);
   return (
@@ -48,9 +44,6 @@ const ATTACHMENT_TYPES = [
   ["stickerMessage", "sticker"],
 ];
 
-// GoatBot-style attachment list from a Baileys message object.
-// _wa holds the whole raw message, so getStreamsFromAttachment
-// can download media via Baileys downloadMediaMessage (quoted too).
 export function extractAttachments(message, { id = null, waMessage = null } = {}) {
   const m = unwrapMessage(message);
   const out = [];
@@ -62,7 +55,7 @@ export function extractAttachments(message, { id = null, waMessage = null } = {}
       filename: m[key].fileName || null,
       mimetype: m[key].mimetype || null,
       caption: m[key].caption || null,
-      url: null, // WhatsApp media URL not directly available
+      url: null,
       _wa: waMessage,
     });
   }
@@ -73,8 +66,6 @@ export function getSender(msg) {
   return msg?.key?.participant || msg?.key?.remoteJid || "";
 }
 
-// contextInfo of any sub-message (text/image/video/document/audio/
-// sticker/buttons etc.), after unwrapping
 function contextInfoOf(msg) {
   const m = unwrapMessage(msg?.message);
   for (const sub of Object.values(m)) {
@@ -97,7 +88,6 @@ export function getMentioned(msg) {
   return contextInfoOf(msg)?.mentionedJid || [];
 }
 
-// "/kick @user reason" -> { name: "kick", args: ["@user", "reason"] }
 export function parseCommand(text, prefix) {
   if (!text || !prefix || !text.startsWith(prefix)) return null;
   const body = text.slice(prefix.length).trim();
@@ -125,8 +115,6 @@ export function uptimeText(startedAt = Date.now()) {
   return `${h}h ${m}m ${s}s`;
 }
 
-// GoatBot-Pro commandNotFound suggestion: Levenshtein + substring bonus,
-// Top 3 "› {prefix}{cmd}" lines within +1 of the best score
 export function commandSuggestions(input, allCommands, prefix) {
   const leven = (a, b) => {
     const dp = Array.from({ length: a.length + 1 }, (_, i) =>

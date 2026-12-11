@@ -1,5 +1,3 @@
-// Per-model database controller + per-record backend persistence test।
-// আসল WhatsApp login নাই — fake in-memory backend।
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -28,7 +26,7 @@ function fakeBackend(seed = {}) {
   };
 }
 
-test("legacy blob migrate হয়ে per-record backend-এ যায়, পরে সেখান থেকেই load", async () => {
+test("legacy blob migrates to per-record backend, then loads from there", async () => {
   const backend = fakeBackend({
     goatbot: { main: {
       users: { "111": { userID: "111", name: "A", exp: 5, money: 10, data: {} } },
@@ -42,14 +40,13 @@ test("legacy blob migrate হয়ে per-record backend-এ যায়, প�
   assert.equal(backend.data.goatbot_users["111"].exp, 5);
   assert.equal(backend.data.goatbot_threads["9@g.us"].threadName, "G");
 
-  // legacy blob বদলে গেলেও per-record-ই authoritative
   backend.data.goatbot.main.users["111"].money = 999;
   const store2 = new GoatDataStore(tmp(), backend);
   await store2.initFromBackend();
   assert.equal(store2.data.users["111"].money, 10);
 });
 
-test("শুধু বদলানো record লেখা হয়, delete backend-এও যায়", async () => {
+test("only changed records are written, deletes reach the backend too", async () => {
   const backend = fakeBackend();
   const store = new GoatDataStore(tmp(), backend);
   await store.initFromBackend();
@@ -71,14 +68,13 @@ test("শুধু বদলানো record লেখা হয়, delete back
   assert.equal(backend.data.goatbot_users["111"].money, 50);
   assert.equal(backend.data.goatbot_threads["9@g.us"], undefined);
 
-  // সরাসরি mutate + save() ও diff-এ ধরা পড়ে
   backend.ops.length = 0;
   store.data.users["222"].money = 77;
   await store.saveNow();
   assert.deepEqual(backend.ops, [["set", "goatbot_users", "222"]]);
 });
 
-test("model: find/findAll/create/update/bulkWrite/delete + context-এ null না", async () => {
+test("model: find/findAll/create/update/bulkWrite/delete + not null in context", async () => {
   const store = new GoatDataStore(tmp());
   const layers = makeDataLayers(store);
   await layers.userModel.create({ userID: "111", name: "A", money: 5, data: {} });
@@ -104,6 +100,6 @@ test("model: find/findAll/create/update/bulkWrite/delete + context-এ null ন�
   const goat = new GoatBotCompat({ dataDir: tmp(), logger: { warn() {}, log() {} } });
   const ctx = goat._context({ config: { name: "x" } }, null, []);
   for (const k of ["threadModel", "userModel", "globalModel", "dashBoardModel"])
-    assert.equal(typeof ctx[k]?.findAll, "function", `${k} context-এ নাই`);
+    assert.equal(typeof ctx[k]?.findAll, "function", `${k} missing from context`);
   assert.equal(typeof global.db.userModel?.bulkWrite, "function");
 });

@@ -1,6 +1,3 @@
-// Quoted (reply) message-এর attachment + wrapper message unwrap test।
-// আগে messageReply.attachments সবসময় [] ছিল, তাই drop-in command
-// quoted ছবি/video download করতে পারত না।
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -22,7 +19,7 @@ function goat() {
   });
 }
 
-test("messageReply: quoted image attachment _wa সহ, caption body", () => {
+test("messageReply: quoted image attachment with _wa, caption body", () => {
   const g = goat();
   const event = g.toEvent({
     key: { remoteJid: GROUP, participant: `${USER}@s.whatsapp.net`, id: "M1", fromMe: false },
@@ -48,14 +45,14 @@ test("messageReply: quoted image attachment _wa সহ, caption body", () => {
   assert.equal(att.type, "photo");
   assert.equal(att.ID, "Q1");
   assert.equal(att.mimetype, "image/jpeg");
-  // downloadMediaMessage-এর জন্য synthetic raw message ঠিক আছে কিনা
+
   assert.equal(att._wa.key.id, "Q1");
   assert.equal(att._wa.key.remoteJid, GROUP);
   assert.equal(att._wa.key.fromMe, false);
   assert.ok(att._wa.message.imageMessage);
 });
 
-test("messageReply: quoted document filename + bot-এর নিজের message-এ fromMe", () => {
+test("messageReply: quoted document filename + fromMe on the bot's own message", () => {
   const g = goat();
   const event = g.toEvent({
     key: { remoteJid: GROUP, participant: `${USER}@s.whatsapp.net`, id: "M2", fromMe: false },
@@ -102,7 +99,7 @@ test("getQuoted/getMentioned: document/audio contextInfo + ephemeral wrapper", (
   assert.deepEqual(getMentioned(msg), [`${BOT}@s.whatsapp.net`]);
 });
 
-test("extractAttachments: viewOnce video + নিজের message attachment", () => {
+test("extractAttachments: viewOnce video + own message attachment", () => {
   const wa = { key: { id: "M3" }, message: {} };
   const atts = extractAttachments(
     { viewOnceMessageV2: { message: { videoMessage: { mimetype: "video/mp4", caption: "v" } } } },

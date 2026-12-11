@@ -1,5 +1,3 @@
-// WhatsApp equivalent of GoatBot tid: chat/group JID instead of thread ID.
-
 import { isGroup } from "../../func/utils.js";
 
 export default {

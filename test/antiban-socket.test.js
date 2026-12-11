@@ -1,5 +1,3 @@
-// Anti-suspend deep-fix regression: socket config defaults, caches,
-// goat api anti-ban routing, quiet period/warmup ramp, disconnect verdict.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -32,7 +30,7 @@ test("socket config: no full-history sync, offline, caches wired, status ignored
   assert.equal(await c.cachedGroupMetadata("x@g.us"), undefined);
   mc.put({ remoteJid: "g@g.us", id: "m1" }, { conversation: "hi" });
   assert.deepEqual(await c.getMessage({ remoteJid: "g@g.us", id: "m1" }), { conversation: "hi" });
-  assert.equal(await c.getMessage({ remoteJid: "g@g.us", id: "nope" }), undefined); // never ""
+  assert.equal(await c.getMessage({ remoteJid: "g@g.us", id: "nope" }), undefined);
   assert.ok(c.msgRetryCounterCache);
 });
 
@@ -66,14 +64,14 @@ test("goat api sendMessage goes through anti-ban guard (no bypass)", async () =>
     sendPresenceUpdate: async () => {} };
   const ab = new AntiBan(cfg({ newPairingQuietMinutes: 0 }), { accountCreatedAt: Date.now() - 86400000 });
   const api = makeApi({ sock: () => sock, keyStore: new Map(), nameOf: (x) => x, botNumber: () => "0", antiban: ab });
-  // first-contact: অচেনা নম্বরে নিজে থেকে message blocked
+
   await assert.rejects(() => api.sendMessage("promo", "999"), /first-contact/);
   assert.equal(sent.length, 0);
   ab.noteIncoming("999@s.whatsapp.net");
   const info = await api.sendMessage("hello", "999");
   assert.equal(info.messageID, "s1");
   assert.deepEqual(sent, [["999@s.whatsapp.net", "hello"]]);
-  // duplicate blocked
+
   await assert.rejects(() => api.sendMessage("hello", "999"), /duplicate/);
 });
 

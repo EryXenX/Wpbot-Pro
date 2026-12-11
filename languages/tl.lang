@@ -1,4 +1,3 @@
-# WhatsApp bot language file (Tagalog) — GoatBot-Pro .lang format, own translation
 handler.commandNotFound=Hindi makita ang command na "%1". I-type ang %2help para makita lahat ng command.
 handler.adminOnly=Bot admins lang ang makakagamit ng bot ngayon.
 handler.needRole=Kailangan mo ng role %1 para gamitin ang command na ito.

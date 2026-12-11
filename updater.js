@@ -1,4 +1,3 @@
-// Checks GitHub for a new version (only reports it, does not update itself).
 const res = await fetch("https://api.github.com/repos/EryXenX/Wpbot-Pro/commits/main", {
   headers: { "user-agent": "Wpbot-Pro-updater" },
 }).catch(() => null);

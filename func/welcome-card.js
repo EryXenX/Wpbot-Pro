@@ -1,9 +1,3 @@
-// Welcome canvas card — WhatsApp equivalent of GoatBot-Pro scripts/events welcome canvas
-// image, self-written (sharp SVG render, no upstream
-// code/asset copied). If avatar unavailable (privacy), initials circle is used.
-// Handler calls it only if config `events.welcomeCard.enable` is on; on any
-// error the handler falls back to plain-text welcome.
-
 import sharp from "sharp";
 
 export function escapeXml(value) {
@@ -20,7 +14,7 @@ export function truncate(value, max) {
 function initials(name) {
   const clean = String(name ?? "").replace(/[^\p{L}\p{N} ]/gu, " ").trim();
   if (!clean) return "?";
-  // for numbers, last 2 digits; for names, first letters
+
   if (/^\d+$/.test(clean.replaceAll(" ", ""))) return clean.replaceAll(" ", "").slice(-2);
   return clean.split(/\s+/).slice(0, 2).map((w) => [...w][0]).join("").toUpperCase();
 }
@@ -52,7 +46,7 @@ export async function makeWelcomeCard({ userName, groupName, memberCount, avatar
   let avatar = null;
   if (avatarBuffer?.length) {
     try {
-      // 184x184 avatar with circular mask; corrupt/unknown format falls back to initials
+
       const mask = Buffer.from(
         `<svg xmlns="http://www.w3.org/2000/svg" width="184" height="184"><circle cx="92" cy="92" r="92" fill="#fff"/></svg>`);
       avatar = await sharp(avatarBuffer)
@@ -68,8 +62,6 @@ export async function makeWelcomeCard({ userName, groupName, memberCount, avatar
   return base.png().toBuffer();
 }
 
-// Profile picture URL -> buffer, with size/timeout cap. Null on any fail
-// (WhatsApp gives no URL under privacy — then initials card goes).
 export async function fetchAvatarBuffer(sock, jid, { timeoutMs = 3000, maxBytes = 2_000_000, fetchFn = fetch } = {}) {
   try {
     if (!sock?.profilePictureUrl) return null;

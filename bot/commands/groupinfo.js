@@ -1,7 +1,3 @@
-// WhatsApp equivalent of GoatBot boxinfo: group name/description/member/admin
-// info via Baileys groupMetadata. nativeOverride —
-// the native one runs instead of the drop-in boxinfo (alias boxinfo).
-
 import { jidNumber } from "../../func/utils.js";
 
 export default {

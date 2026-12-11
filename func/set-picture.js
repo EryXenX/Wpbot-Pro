@@ -1,7 +1,3 @@
-// Shared part of setavt/groupimage: downloads the command message's own image
-// (command in caption) or the replied-to image and sets it as profile/group
-// picture. Download injectable (for tests), default Baileys.
-
 import { downloadMediaMessage } from "@whiskeysockets/baileys";
 import { getQuoted, unwrapMessage } from "./utils.js";
 

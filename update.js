@@ -1,4 +1,3 @@
-// Pulls the latest code if this is a git clone. Does not touch session/data (gitignored).
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 if (!fs.existsSync(".git")) {

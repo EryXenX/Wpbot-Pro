@@ -1,5 +1,3 @@
-// database.autoSyncWhenStart / autoRefreshThreadInfoFirstTime equivalent test।
-// Fake sock/goat — আসল WhatsApp login নয়।
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -32,7 +30,7 @@ const cfg = (autoSyncWhenStart, autoRefreshThreadInfoFirstTime) => ({
   database: { autoSyncWhenStart, autoRefreshThreadInfoFirstTime },
 });
 
-test("autoSyncWhenStart off: fetch-ই হয় না", async () => {
+test("autoSyncWhenStart off: no fetch at all", async () => {
   const { goat } = fixture();
   let called = false;
   const sock = { groupFetchAllParticipating: async () => { called = true; return {}; } };
@@ -41,20 +39,20 @@ test("autoSyncWhenStart off: fetch-ই হয় না", async () => {
   assert.equal(called, false);
 });
 
-test("autoSync on: নতুন thread+user তৈরি, admin/participant ঠিক", async () => {
+test("autoSync on: new thread+user created, admins/participants correct", async () => {
   const { goat, sock, store } = fixture();
   const r = await syncThreadsOnStart({ sock, goat, config: cfg(true, true) });
   assert.deepEqual([r.created, r.refreshed, r.skipped, r.usersCreated], [2, 0, 0, 2]);
   const t = store.data.threads["111@g.us"];
   assert.equal(t.threadName, "Group One");
   assert.deepEqual(t.adminIDs, ["8801"]);
-  assert.deepEqual(t.participantIDs, ["8801", "8802"]); // device suffix বাদ
+  assert.deepEqual(t.participantIDs, ["8801", "8802"]);
   assert.equal(t.isGroup, true);
   assert.ok(store.data.users["8801"] && store.data.users["8802"]);
   assert.equal(store.data.threads["8809@s.whatsapp.net"], undefined);
 });
 
-test("firstTimeOnly: existing record ছোঁয় না; off হলে refresh, data অক্ষত", async () => {
+test("firstTimeOnly: existing record untouched; refresh when off, data intact", async () => {
   const { goat, sock, store } = fixture();
   await syncThreadsOnStart({ sock, goat, config: cfg(true, true) });
   store.data.threads["111@g.us"].threadName = "Old Name";
@@ -68,11 +66,11 @@ test("firstTimeOnly: existing record ছোঁয় না; off হলে refre
   const r2 = await syncThreadsOnStart({ sock, goat, config: cfg(true, false) });
   assert.deepEqual([r2.created, r2.refreshed, r2.skipped, r2.usersCreated], [0, 2, 0, 0]);
   assert.equal(store.data.threads["111@g.us"].threadName, "Group One");
-  assert.equal(store.data.threads["111@g.us"].data.prefix, "!"); // per-thread setting বেঁচে আছে
-  assert.equal(store.data.users["8801"].exp, 99); // user data overwrite হয়নি
+  assert.equal(store.data.threads["111@g.us"].data.prefix, "!");
+  assert.equal(store.data.users["8801"].exp, 99);
 });
 
-test("fetch fail: throw না করে reason দেয়", async () => {
+test("fetch fail: returns a reason instead of throwing", async () => {
   const { goat } = fixture();
   const sock = { groupFetchAllParticipating: async () => { throw new Error("boom"); } };
   const r = await syncThreadsOnStart({ sock, goat, config: cfg(true, true) });

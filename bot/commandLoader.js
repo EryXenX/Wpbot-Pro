@@ -1,6 +1,3 @@
-// Every .js file in the bot/commands/ folder auto-loads — like GoatBot's cmds.
-// To add a new command, just put a file in that folder; no edit needed here.
-
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -24,7 +21,6 @@ export async function loadCommands(dir = commandsDir) {
   return commands;
 }
 
-// List sorted by category for help/menu (real names, aliases excluded)
 export function listByCategory(commands) {
   const seen = new Set();
   const byCategory = new Map();

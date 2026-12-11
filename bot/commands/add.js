@@ -14,7 +14,7 @@ export default {
     const targets = resolveTargets(msg, args);
     if (!targets.length) return reply("❌ Give a number, e.g.: add 8801XXXXXXXXX");
     const res = await sock.groupParticipantsUpdate(chatJid, targets, "add");
-    // status 200 = added, 403 = invite needed due to privacy, 409 = already in the group
+
     const lines = (res || []).map((r) => {
       const who = "@" + jidNumber(r.jid);
       if (r.status === "200") return `✅ ${who} added`;

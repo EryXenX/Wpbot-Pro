@@ -1,7 +1,3 @@
-// WhatsApp equivalent of GoatBot pp: Baileys profilePictureUrl instead of
-// the Facebook graph avatar. Text fallback if privacy hides the picture.
-// nativeOverride: the native one runs first since drop-in pp (FB avatar) will not work.
-
 import { getMentioned, getQuoted, isGroup, jidNumber, toJid } from "../../func/utils.js";
 
 export default {

@@ -1,4 +1,3 @@
-# WhatsApp bot language file — GoatBot-Pro .lang format: key=text with %1 %2 placeholders
 handler.commandNotFound=Command "%1" not found. Type %2help to see all commands.
 handler.adminOnly=Only bot admins can use the bot right now.
 handler.needRole=You need role %1 to use this command.
@@ -13,7 +12,6 @@ welcome.message=Welcome @%1 to %2!
 goodbye.message=@%1 left the group.
 antilink.warn=@%1, links are not allowed in this group (anti-link is on).
 
-# bot/handler/handlerEvents.js — GoatBot-Pro exact templates
 handlerEvents.userBanned=⦸ Banned User\n━━━━━━━━━━━━━━━━━\n› Reason : %1\n› Time   : %2\n› User   : %3
 handlerEvents.threadBanned=⦸ Banned Group\n━━━━━━━━━━━━━━━━━\n› Reason : %1\n› Time   : %2\n› Thread : %3
 handlerEvents.onlyAdminBox=⛉ Admin Only\n━━━━━━━━━━━━━━━━━\n› Only group admins can use this bot.

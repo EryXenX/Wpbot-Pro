@@ -1,10 +1,3 @@
-// GoatBot-Pro compatibility layer — dropping GoatBot files into scripts/cmds + scripts/events
-// as-is will run them on WhatsApp (those that don't use Facebook-only
-// APIs). Hooks: onStart / onChat / onEvent / onReply /
-// onReaction / onLoad / onFirstChat। Context: api, message, event, args,
-// usersData, threadsData, globalData, dashBoardData, getLang, role, prefix,
-// commandName, envCommands, envEvents, envGlobal।
-
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { config, isOwner } from "../../config.js";
@@ -28,13 +21,13 @@ export class GoatBotCompat {
     this.logger = logger;
     this.cmdsDir = cmdsDir || path.join(rootDir, "scripts", "cmds");
     this.eventsDir = eventsDir || path.join(rootDir, "scripts", "events");
-    this.commands = new Map(); // name/alias -> mod (global.GoatBot.commands)
+    this.commands = new Map();
     this.eventCommands = new Map();
-    this.onReply = new Map(); // messageID -> { commandName, author, ... }
+    this.onReply = new Map();
     this.onReaction = new Map();
     this.loadErrors = [];
-    this.keyStore = new Map(); // messageID -> Baileys key (for reaction/unsend/edit)
-    this.names = new Map(); // number -> pushName
+    this.keyStore = new Map();
+    this.names = new Map();
     this.cooldowns = new Map();
     this.seenThreads = new Set();
     this.envCommands = config.configCommands?.envCommands || {};
@@ -79,7 +72,7 @@ export class GoatBotCompat {
   }
 
   _installGlobals() {
-    // GoatBot command files assume global.GoatBot / global.utils / global.db
+
     global.GoatBot = {
       commands: this.commands,
       eventCommands: this.eventCommands,
@@ -99,7 +92,7 @@ export class GoatBotCompat {
       fcaApi: this.api,
       botID: "",
       reLoginBot: () => { throw new Error("reLoginBot is Facebook-specific — not on WhatsApp"); },
-      // legacy Threads/Users (old commands like allbox): getData/setData/delData
+
       Threads: {
         getData: (id) => this.threadsData.get(id),
         setData: (id, data) => this.threadsData.set(id, data),
@@ -117,8 +110,7 @@ export class GoatBotCompat {
       getTime: (format) => goatUtils.getTime(format, config.timeZone),
       getPrefix: () => config.prefix,
       log: goatUtils.makeLog(this.logger),
-      // Downloads WhatsApp media attachment (_wa raw message) via Baileys and
-      // returns buffer; for url ones, the generic stream version
+
       getStreamsFromAttachment: async (attachments) => {
         const out = [];
         for (const att of attachments || []) {
@@ -144,9 +136,7 @@ export class GoatBotCompat {
       globalModel: this.globalModel,
       dashBoardModel: this.dashBoardModel,
     };
-    // global.db.allUserData/allThreadData/allGlobalData/allDashBoardData:
-    // live array view (badwords/busy .find on it); assigning replaces the collection
-    // (behavior of jsontomongodb/jsontosqlite migration commands)
+
     for (const [prop, coll, idKey] of [
       ["allUserData", "users", "userID"], ["allThreadData", "threads", "threadID"],
       ["allGlobalData", "global", "key"], ["allDashBoardData", "dashboard", "userID"],
@@ -164,8 +154,7 @@ export class GoatBotCompat {
         },
       });
     }
-    // global.data.threadBanned/userBanned Map — set/delete also syncs with the record's
-    // banned.status, so the handler gate actually works
+
     const bannedMap = (coll, layer) => {
       const map = new Map();
       for (const [id, rec] of Object.entries(this.store.data[coll])) {
@@ -195,7 +184,7 @@ export class GoatBotCompat {
   }
 
   async load() {
-    // so deleted/ignored commands don't linger on reload
+
     this.commands.clear();
     this.eventCommands.clear();
     const cmds = await loadGoatDir(this.cmdsDir, { ignore: this.ignoreCmds });
@@ -215,7 +204,7 @@ export class GoatBotCompat {
       this.eventCommands.set(mod.config.name.toLowerCase(), mod);
       mod.__file = file;
     }
-    // onLoad hook (once at bot startup)
+
     for (const mod of new Set(this.commands.values())) {
       if (typeof mod.onLoad === "function") {
         try { await mod.onLoad(this._context(mod, null, [])); }
@@ -244,7 +233,6 @@ export class GoatBotCompat {
     };
   }
 
-  // GoatBot getRoleConfig: role number or {onStart,onChat,onReply,onReaction}, thread setRole override
   _roleConfig(mod, event) {
     let rc;
     if (typeof mod.config.role === "number") rc = { onStart: mod.config.role };
@@ -272,7 +260,6 @@ export class GoatBotCompat {
     return this._L(event, key, formatTime(), name, stack);
   }
 
-  // GoatBot isBannedOrOnlyAdmin — true means block (with reply)
   async _gate(event, commandName, role) {
     if (role >= 2) return false;
     const hide = this._hideNoti(event);
@@ -329,7 +316,6 @@ export class GoatBotCompat {
     };
   }
 
-  // Baileys msg -> GoatBot event object
   toEvent(msg) {
     const chatJid = msg.key.remoteJid;
     const senderJid = getSender(msg);
@@ -339,8 +325,7 @@ export class GoatBotCompat {
     const mentions = {};
     for (const jid of getMentioned(msg)) mentions[jidNumber(jid)] = this.names.get(jidNumber(jid)) || jidNumber(jid);
     const attachments = extractAttachments(msg.message, { id: msg.key.id, waMessage: msg });
-    // quoted message attachment: synthetic raw message built and kept in _wa,
-    // so getStreamsFromAttachment can download quoted media too
+
     const quotedWa = quoted
       ? {
           key: {
@@ -390,11 +375,10 @@ export class GoatBotCompat {
     return 0;
   }
 
-  // returns true if the message was handled as a GoatBot command
   async handleMessage(msg) {
     const event = this.toEvent(msg);
     if (!event.threadID || event.threadID === "status@broadcast") return false;
-    // handlerCheckData: user/thread record created on first message
+
     if (!this.store.data.users[event.senderID]) await this.usersData.create(event.senderID).catch(() => {});
     if (!this.store.data.threads[event.threadID]) await this.threadsData.create(event.threadID).catch(() => {});
     const role = await this._roleOf(event);
@@ -403,7 +387,6 @@ export class GoatBotCompat {
     const args = parsed?.args || event.body.split(/\s+/).filter(Boolean);
     const hide = this._hideNoti(event);
 
-    // onAnyEvent: on all messages
     for (const mod of new Set(this.commands.values())) {
       if (typeof mod.onAnyEvent !== "function") continue;
       try {
@@ -414,7 +397,6 @@ export class GoatBotCompat {
       }
     }
 
-    // onReply: when replying to a bot-registered message
     const replyTo = event.messageReply?.messageID;
     if (replyTo && this.onReply.has(String(replyTo))) {
       const Reply = this.onReply.get(String(replyTo));
@@ -440,8 +422,6 @@ export class GoatBotCompat {
       return true;
     }
 
-    // onChat / onFirstChat: on all messages without prefix (with role check;
-    // returning a handler function triggers banned/admin gate — like GoatBot)
     const first = !this.seenThreads.has(event.threadID);
     this.seenThreads.add(event.threadID);
     for (const mod of new Set(this.commands.values())) {
@@ -461,7 +441,7 @@ export class GoatBotCompat {
     }
 
     if (!parsed) return false;
-    // group alias (threadData.data.aliases)
+
     let mod = this.commands.get(parsed.name);
     if (!mod) {
       const aliases = this.store.data.threads[event.threadID]?.data?.aliases || {};
@@ -477,7 +457,7 @@ export class GoatBotCompat {
         sender: event.senderID, chatJid: event.threadID,
         commandName: mod.config.name, isOwner: role >= 2,
       });
-      if (!gate.ok) return true; // anti-ban: drop silently
+      if (!gate.ok) return true;
     }
     const needRole = this._roleConfig(mod, event).onStart;
     if (role < needRole) {
@@ -508,7 +488,6 @@ export class GoatBotCompat {
     return true;
   }
 
-  // group-participants.update -> GoatBot event (log:subscribe / log:unsubscribe)
   async handleGroupParticipants(update) {
     const { id: groupJid, participants, action, author } = update;
     const logMessageType = action === "add" ? "log:subscribe" : action === "remove" ? "log:unsubscribe" : null;
@@ -557,7 +536,6 @@ export class GoatBotCompat {
     }
   }
 
-  // groups.update -> onEvent (log:thread-name etc.)
   async handleGroupUpdate(update) {
     const event = {
       type: "event", threadID: update.id, messageID: "", senderID: "",
@@ -577,9 +555,8 @@ export class GoatBotCompat {
     }
   }
 
-  // messages.reaction -> onReaction
   async handleReaction(reaction) {
-    // Baileys: { key: {id, remoteJid, participant}, reaction: {text, key} }
+
     const targetID = reaction?.reaction?.key?.id || reaction?.key?.id;
     const emoji = reaction?.reaction?.text || "";
     const senderID = jidNumber(reaction?.key?.participant || reaction?.key?.remoteJid || "");

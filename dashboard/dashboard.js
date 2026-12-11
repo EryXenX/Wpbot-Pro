@@ -1,13 +1,3 @@
-// WhatsApp equivalent (light version) of GoatBot-Pro dashBoard + serverUptime:
-// - serverUptime.enable: GET /health -> {status:"ok", uptime} (uptime monitor)
-// - serverUptime.socket.enable: SSE channel instead of socket.io
-//   GET /uptime/<channelName> (header x-uptime-token or ?token=),
-//   sends `event: <channelName>` + uptime JSON every interval.
-//   Without verifyToken (env UPTIME_SOCKET_TOKEN) the channel doesn't start.
-// - dashBoard.enable + env DASHBOARD_TOKEN: token-protected status page/API
-//   (bot name, prefix, command list, database type, anti-ban status).
-// GoatBot dashboard's register/login/verify-fbid flow doesn't apply to WhatsApp.
-
 import http from "node:http";
 import crypto from "node:crypto";
 

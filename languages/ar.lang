@@ -1,4 +1,3 @@
-# WhatsApp bot language file (Arabic) — GoatBot-Pro .lang format, own translation
 handler.commandNotFound=لم يتم العثور على الأمر "%1". اكتب %2help لعرض كل الأوامر.
 handler.adminOnly=يمكن لمسؤولي البوت فقط استخدام البوت الآن.
 handler.needRole=تحتاج إلى الدور %1 لاستخدام هذا الأمر.

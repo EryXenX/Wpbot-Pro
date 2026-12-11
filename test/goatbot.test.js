@@ -1,6 +1,3 @@
-// GoatBot-Pro compatibility layer test — fixture-গুলো GoatBot style-এ লেখা
-// CommonJS command/event (config + onStart/onChat/onReply/onReaction),
-// কোনো change ছাড়া load হয়ে WhatsApp handler দিয়ে চলছে কিনা যাচাই।
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -79,11 +76,11 @@ async function setup() {
 }
 const texts = (sent) => sent.map((s) => s.content?.text).filter(Boolean);
 
-test("GoatBot CJS command/event load হয়, load error নাই", async () => {
+test("GoatBot CJS commands/events load, no load errors", async () => {
   const { report } = await setup();
   assert.deepEqual(report.errors, []);
   for (const name of ["balance", "daily", "kick", "quiz", "hello", "react", "fbonly"]) {
-    assert.ok(report.commands.includes(name), `${name} load হয়নি`);
+    assert.ok(report.commands.includes(name), `${name} did not load`);
   }
   assert.ok(report.events.includes("welcome"));
 });
@@ -93,12 +90,12 @@ test("balance: usersData.get + getName + api.sendMessage(threadID, messageID)", 
   await goat.usersData.set(USER, { money: 750 }, "data");
   assert.equal(await goat.handleMessage(msg("/balance")), true);
   assert.ok(texts(sent).some((t) => t.includes("$750")), texts(sent).join(" | "));
-  // alias + mention target
+
   await goat.handleMessage(msg("/bal @x", { mentioned: [`${ADMIN}@s.whatsapp.net`] }));
   assert.ok(texts(sent).some((t) => t.includes("Balance of")));
 });
 
-test("daily: usersData.set পুরো data merge, দ্বিতীয়বার cooldown message", async () => {
+test("daily: usersData.set merges whole data, second time gives cooldown message", async () => {
   const { goat, sent } = await setup();
   await goat.handleMessage(msg("/daily"));
   assert.ok(texts(sent).some((t) => t.includes("claimed, balance 500")));
@@ -110,13 +107,13 @@ test("daily: usersData.set পুরো data merge, দ্বিতীয়ব�
 
 test("kick: role 1 + threadsData adminIDs + api.removeUserFromGroup + SyntaxError", async () => {
   const { goat, sent } = await setup();
-  // সাধারণ user: role আটকাবে
+
   await goat.handleMessage(msg("/kick @x", { mentioned: [`${ADMIN}@s.whatsapp.net`] }));
   assert.ok(texts(sent).some((t) => t.includes('Only group admins can use "kick"')));
-  // admin, mention ছাড়া: SyntaxError exact template
+
   await goat.handleMessage(msg("/kick", { from: ADMIN }));
   assert.ok(texts(sent).some((t) => t.includes("Incorrect Syntax") && t.includes("/help kick")));
-  // admin + mention: আসল remove call
+
   await goat.handleMessage(msg("/kick @x", { from: ADMIN, mentioned: [`${USER}@s.whatsapp.net`] }));
   const upd = sent.find((s) => s.groupUpdate);
   assert.equal(upd.groupUpdate.action, "remove");
@@ -124,19 +121,19 @@ test("kick: role 1 + threadsData adminIDs + api.removeUserFromGroup + SyntaxErro
   assert.ok(texts(sent).some((t) => t.includes(`kicked ${USER}`)));
 });
 
-test("onChat prefix ছাড়া + getLang %1, onStart-ও চলে", async () => {
+test("onChat without prefix + getLang %1, onStart also runs", async () => {
   const { goat, sent } = await setup();
-  assert.equal(await goat.handleMessage(msg("hi bot")), false); // command না, তবু onChat reply দিয়েছে
+  assert.equal(await goat.handleMessage(msg("hi bot")), false);
   assert.ok(texts(sent).some((t) => t.includes(`hello, your id is ${USER}`)));
   await goat.handleMessage(msg("/hello"));
   assert.equal(texts(sent).filter((t) => t.includes("hello, your id")).length, 2);
 });
 
-test("onReply: global.GoatBot.onReply registration দিয়ে reply dispatch", async () => {
+test("onReply: reply dispatch via global.GoatBot.onReply registration", async () => {
   const { goat, sent } = await setup();
   await goat.handleMessage(msg("/quiz"));
   const botMsgID = [...goat.onReply.keys()][0];
-  assert.ok(botMsgID, "onReply register হয়নি");
+  assert.ok(botMsgID, "onReply was not registered");
   const handled = await goat.handleMessage(
     msg("4", { quoted: { id: botMsgID, participant: `${BOT}@s.whatsapp.net`, text: "2+2 = ?" } })
   );
@@ -144,7 +141,7 @@ test("onReply: global.GoatBot.onReply registration দিয়ে reply dispatc
   assert.ok(texts(sent).some((t) => t === "correct!"));
 });
 
-test("onReaction: registered message-এ reaction এলে dispatch", async () => {
+test("onReaction: dispatch when a reaction arrives on a registered message", async () => {
   const { goat, sent } = await setup();
   await goat.handleMessage(msg("/react"));
   const botMsgID = [...goat.onReaction.keys()][0];
@@ -163,14 +160,14 @@ test("welcome event: log:subscribe + threadsData settings + getLang", async () =
   assert.ok(texts(sent).some((t) => t.includes("hello new member")));
 });
 
-test("Facebook-only api স্পষ্ট error দেয়, fake success না", async () => {
+test("Facebook-only api gives a clear error, not fake success", async () => {
   const { goat, sent } = await setup();
   await goat.handleMessage(msg("/fbonly"));
-  // GoatBot handler error template-এ reply যায়
+
   assert.ok(texts(sent).some((t) => /Error \[.*\][\s\S]*Cmd : "fbonly"[\s\S]*api\.getAppState is Facebook-specific/.test(t)));
 });
 
-test("data persist: goatbot-data.json থেকে reload", async () => {
+test("data persist: reload from goatbot-data.json", async () => {
   const { goat, dir } = await setup();
   await goat.usersData.set(USER, { money: 999 }, "data");
   await goat.globalData.set("testkey", { value: 42 }, "data");

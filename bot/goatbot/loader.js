@@ -1,17 +1,11 @@
-// GoatBot-Pro command/event files are CommonJS (module.exports) — run in a CJS wrapper
-// to load them without any change. Even though this project is ESM,
-// scripts/cmds and scripts/events .js files stay exactly like GoatBot's.
-// .eg.js files are skipped, like GoatBot.
-
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { Readable } from "node:stream";
 
-// Packages present in GoatBot but not here — load failures reported with reason
 const SHIMS = {
   "fs-extra": () => import("fs-extra").then((m) => m.default),
-  // node-canvas native build is heavy — same API via @napi-rs/canvas (prebuilt)
+
   canvas: async () => {
     const napi = await import("@napi-rs/canvas");
     return {
@@ -30,8 +24,6 @@ const SHIMS = {
   },
 };
 
-// Binary assets (font/image) live in repo as .b64 (snapshot push is text-only);
-// before load, if the real file is missing, decode and place it.
 export function decodeB64Assets(dir) {
   if (!fs.existsSync(dir)) return;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -78,8 +70,6 @@ export async function loadGoatFile(file) {
   return module.exports;
 }
 
-// Loads all GoatBot files in a folder. If one fails, the rest still run,
-// and the fail list is returned (not silently skipped).
 export async function loadGoatDir(dir, { ignore } = {}) {
   const ignoreSet = ignore instanceof Set ? ignore : new Set();
   decodeB64Assets(dir);
@@ -88,7 +78,7 @@ export async function loadGoatDir(dir, { ignore } = {}) {
   if (!fs.existsSync(dir)) return { loaded, errors };
   for (const file of fs.readdirSync(dir).sort()) {
     if (!file.endsWith(".js") || file.endsWith(".eg.js")) continue;
-    if (ignoreSet.has(file.slice(0, -3).toLowerCase())) continue; // autoLoadScripts ignore list
+    if (ignoreSet.has(file.slice(0, -3).toLowerCase())) continue;
     const full = path.join(dir, file);
     try {
       const mod = await loadGoatFile(full);

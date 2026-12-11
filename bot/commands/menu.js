@@ -1,6 +1,5 @@
 import help from "./help.js";
 
-// Menu = a nicer version of help, no separate list needed
 export default {
   config: {
     name: "menu",

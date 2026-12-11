@@ -1,4 +1,3 @@
-# WhatsApp bot language file (Hindi) — GoatBot-Pro .lang format, own translation
 handler.commandNotFound=Command "%1" नहीं मिला। सभी command देखने के लिए %2help लिखें।
 handler.adminOnly=अभी केवल bot admin ही bot इस्तेमाल कर सकते हैं।
 handler.needRole=इस command के लिए role %1 चाहिए।

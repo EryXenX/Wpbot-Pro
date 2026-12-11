@@ -1,6 +1,3 @@
-// Replying to an image with /sticker makes and sends a WhatsApp sticker (512x512 webp).
-// Video stickers need ffmpeg — that gives a placeholder message for now.
-
 import { downloadMediaMessage } from "@whiskeysockets/baileys";
 import sharp from "sharp";
 import { getQuoted } from "../../func/utils.js";

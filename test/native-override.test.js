@@ -1,5 +1,3 @@
-// Native override: FB-broken drop-in (pp/uid/tid/boxinfo/out)-এর
-// WhatsApp equivalent native command goat dispatch-এর আগে চলবে।
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -18,13 +16,13 @@ const msg = (text, participant = "8801222222222@s.whatsapp.net") => ({
   message: { conversation: text },
 });
 
-test("native override command-গুলো load হয়, alias সহ", async () => {
+test("native override commands load, with aliases", async () => {
   const commands = await loadCommands();
   for (const name of ["pp", "uid", "tid", "groupinfo", "boxinfo", "out", "leave"])
     assert.equal(commands.get(name)?.config?.nativeOverride, true, name);
 });
 
-test("handler: /uid native চলে (goat dispatch বাদ), record তৈরি হয়; /ping goat-এ যায়", async () => {
+test("handler: /uid runs native (skips goat dispatch), record created; /ping goes to goat", async () => {
   const sent = [];
   const sock = {
     user: { id: "8801000000000:1@s.whatsapp.net" },
@@ -50,7 +48,7 @@ test("handler: /uid native চলে (goat dispatch বাদ), record তৈর
   assert.equal(goatCalls, 1);
 });
 
-test("pp: ছবি থাকলে image+caption+mention, privacy-তে text fallback", async () => {
+test("pp: image+caption+mention when a picture exists, text fallback on privacy", async () => {
   const replies = [];
   const reply = async (c) => replies.push(c);
   const m = msg("/pp");
@@ -69,7 +67,7 @@ test("pp: ছবি থাকলে image+caption+mention, privacy-তে text f
   assert.equal(replies[0].image, undefined);
 });
 
-test("groupinfo: metadata থেকে নাম/member/admin, mention সহ", async () => {
+test("groupinfo: name/members/admins from metadata, with mentions", async () => {
   const replies = [];
   await groupinfo.run({
     sock: {
@@ -88,7 +86,7 @@ test("groupinfo: metadata থেকে নাম/member/admin, mention সহ", 
   assert.deepEqual(replies[0].mentions, ["8801111111111@s.whatsapp.net"]);
 });
 
-test("out: confirm ছাড়া leave হয় না, confirm-এ আগে reply তারপর leave", async () => {
+test("out: no leave without confirm, with confirm reply first then leave", async () => {
   const order = [];
   const sock = { groupLeave: async () => order.push("leave") };
   const reply = async () => order.push("reply");
@@ -112,7 +110,7 @@ const imgReplyMsg = () => ({
   } } },
 });
 
-test("tagall/groupimage/groupname/setavt native override load হয়", async () => {
+test("tagall/groupimage/groupname/setavt native overrides load", async () => {
   const commands = await loadCommands();
   for (const name of ["tagall", "tag", "setavt", "changeavt", "groupimage", "groupname"])
     assert.equal(commands.get(name)?.config?.nativeOverride, true, name);
@@ -120,7 +118,7 @@ test("tagall/groupimage/groupname/setavt native override load হয়", async 
   assert.equal(commands.get("tagall").config.role, 1);
 });
 
-test("tagall: সবাই mention, 512 cap + note", async () => {
+test("tagall: everyone mentioned, 512 cap + note", async () => {
   const replies = [];
   const participants = Array.from({ length: 600 }, (_, i) => ({ id: `8801${String(i).padStart(7, "0")}@s.whatsapp.net` }));
   await tagall.run({
@@ -132,7 +130,7 @@ test("tagall: সবাই mention, 512 cap + note", async () => {
   assert.match(replies[0].text, /Mentioned the first 512 of 600/);
 });
 
-test("setavt: quoted ছবি bot-এর নিজের JID-তে বসে; ছবি না থাকলে নির্দেশনা", async () => {
+test("setavt: quoted picture set on the bot's own JID; guidance when no picture", async () => {
   const calls = []; const replies = [];
   await setavt.run({
     sock: { user: { id: "8801000000000:3@s.whatsapp.net" },
@@ -151,7 +149,7 @@ test("setavt: quoted ছবি bot-এর নিজের JID-তে বসে; 
   assert.match(replies[0], /Reply to an image/);
 });
 
-test("groupimage: group JID-তে বসে, bot admin না হলে fail message", async () => {
+test("groupimage: set on group JID, fail message when bot is not admin", async () => {
   const calls = []; const replies = [];
   await groupimage.run({
     sock: { updateProfilePicture: async (jid) => calls.push(jid) },
@@ -169,17 +167,17 @@ test("groupimage: group JID-তে বসে, bot admin না হলে fail me
   assert.match(replies[0], /bot is a group admin/);
 });
 
-test("groupname: নাম বসে, খালি/লম্বা নাম reject, API fail-এ message", async () => {
+test("groupname: name set, empty/long names rejected, message on API failure", async () => {
   const calls = []; const replies = [];
   const reply = async (c) => replies.push(c);
   await groupname.run({ sock: { groupUpdateSubject: async (j, n) => calls.push([j, n]) },
-    chatJid: "123@g.us", args: ["আমাদের", "আড্ডা"], reply });
-  assert.deepEqual(calls, [["123@g.us", "আমাদের আড্ডা"]]);
+    chatJid: "123@g.us", args: ["Our", "Hangout"], reply });
+  assert.deepEqual(calls, [["123@g.us", "Our Hangout"]]);
   await groupname.run({ sock: {}, chatJid: "123@g.us", args: [], reply });
   assert.match(replies[1], /Give a new name/);
   await groupname.run({ sock: {}, chatJid: "123@g.us", args: ["x".repeat(101)], reply });
   assert.match(replies[2], /at most 100/);
   await groupname.run({ sock: { groupUpdateSubject: async () => { throw new Error("no"); } },
-    chatJid: "123@g.us", args: ["নাম"], reply });
+    chatJid: "123@g.us", args: ["Name"], reply });
   assert.match(replies[3], /bot is a group admin/);
 });

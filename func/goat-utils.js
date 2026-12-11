@@ -1,10 +1,7 @@
-// WhatsApp equivalents of the helpers GoatBot drop-in commands assume in global.utils —
-// self-written, not copied upstream code.
 import fs from "node:fs";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-// autoLoadScripts.ignoreCmds/ignoreEvents: both "a.js, b" string and array
 export function parseIgnoreList(value) {
   const items = Array.isArray(value) ? value : String(value || "").split(",");
   return new Set(items.map((s) => String(s).trim().toLowerCase().replace(/\.js$/, "")).filter(Boolean));
@@ -17,7 +14,6 @@ export function splitPage(arr, size) {
   return pages;
 }
 
-// getTime("DD/MM/YYYY HH:mm:ss") — per config timeZone; timestamp if no format given
 export function getTime(format, timeZone = "Asia/Dhaka", date = new Date()) {
   if (!format) return date.getTime();
   const parts = Object.fromEntries(
@@ -32,7 +28,6 @@ export function getTime(format, timeZone = "Asia/Dhaka", date = new Date()) {
     .replaceAll("HH", hour).replaceAll("mm", parts.minute).replaceAll("ss", parts.second);
 }
 
-// convertTime(ms) -> "1d 2h 3m 4s" (zero parts omitted, "0s" if all zero)
 export function convertTime(ms) {
   let sec = Math.max(0, Math.floor(Number(ms || 0) / 1000));
   const d = Math.floor(sec / 86400); sec %= 86400;
@@ -53,7 +48,6 @@ export function randomNumber(min, max) {
   return hi <= lo ? lo : lo + Math.floor(Math.random() * (hi - lo + 1));
 }
 
-// Strip accents outside Vietnamese/Bangla (for search/match)
 export function removeVietnameseTones(str) {
   return String(str || "")
     .replaceAll("đ", "d").replaceAll("Đ", "D")
@@ -73,7 +67,6 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, Number
 
 export const escapeRegex = (str) => String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// Stream from URL (for sending attachments); if pathSave given, write to file and return path
 export async function getStreamFromURL(url, pathSave, fetchFn = fetch) {
   const res = await fetchFn(url);
   if (!res.ok) throw new Error(`getStreamFromURL: HTTP ${res.status} ${url}`);
@@ -87,16 +80,11 @@ export async function downloadFile(url, dest, fetchFn = fetch) {
   return getStreamFromURL(url, dest, fetchFn);
 }
 
-// logEvents sub-key gate: disableAll above all, default on if key missing
 export function shouldLog(logEvents, type) {
   if (!logEvents || logEvents.disableAll) return false;
   return logEvents[type] !== false;
 }
 
-// ---- remaining helpers drop-in commands destructure (2026-12-11 audit) ----
-
-// findUid: instead of a Facebook profile link, extract the WhatsApp number —
-// "+8801...", "@8801...", "wa.me/8801...", "8801...@s.whatsapp.net" -> digits
 export async function findUid(input) {
   const s = String(input || "").trim();
   const wa = s.match(/(?:wa\.me\/|phone=)(\+?\d[\d\s-]*)/i);
@@ -115,7 +103,6 @@ export function getExtFromUrl(url) {
   }
 }
 
-// Strip own home/cwd path from stack/error (for eval/cmd error messages)
 export function removeHomeDir(str) {
   let out = String(str ?? "");
   for (const base of [process.cwd(), process.env.HOME].filter(Boolean)) {
@@ -124,7 +111,6 @@ export function removeHomeDir(str) {
   return out;
 }
 
-// log function + log.dev/.error/.warn/.info/.success (cmd.js uses log.dev)
 export function makeLog(logger = console) {
   const write = (level) => (...a) => (logger[level] || logger.log || console.log).call(logger, "[goatbot]", ...a);
   const log = write("log");
@@ -133,7 +119,6 @@ export function makeLog(logger = console) {
   return log;
 }
 
-// Progress log in loading.info("PACKAGE", msg) style
 export const loading = {
   info: (tag, ...a) => console.log(`[${tag}]`, ...a),
   warn: (tag, ...a) => console.warn(`[${tag}]`, ...a),
@@ -141,8 +126,6 @@ export const loading = {
   success: (tag, ...a) => console.log(`[${tag}]`, ...a),
 };
 
-// attachment list -> stream list (for url attachments; WhatsApp
-// media attachment compat layer downloads and returns buffer itself)
 export async function getStreamsFromAttachment(attachments, fetchFn = fetch) {
   const out = [];
   for (const att of attachments || []) {
@@ -155,8 +138,6 @@ export async function getStreamsFromAttachment(attachments, fetchFn = fetch) {
   return out;
 }
 
-// uploadImgbb(source, "url"?) -> imgbb data ({image:{url},...});
-// Clear error without env IMGBB_API_KEY, no fake url
 export async function uploadImgbb(source, type, { apiKey = process.env.IMGBB_API_KEY, fetchFn = fetch } = {}) {
   if (!apiKey) throw new Error("uploadImgbb: env IMGBB_API_KEY missing — cannot upload to imgbb");
   const form = new FormData();
@@ -167,7 +148,7 @@ export async function uploadImgbb(source, type, { apiKey = process.env.IMGBB_API
   } else if (typeof source === "string" && fs.existsSync(source)) {
     form.append("image", fs.readFileSync(source).toString("base64"));
   } else {
-    form.append("image", String(source)); // assumed base64
+    form.append("image", String(source));
   }
   const res = await fetchFn(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(apiKey)}`,
     { method: "POST", body: form });
@@ -176,7 +157,6 @@ export async function uploadImgbb(source, type, { apiKey = process.env.IMGBB_API
   return json.data;
 }
 
-// Dead/unknown external service — clear error instead of fake success
 export async function uploadZippyshare() {
   throw new Error("uploadZippyshare: Zippyshare has shut down — this upload is not available in the WhatsApp bot (use uploadImgbb with IMGBB_API_KEY)");
 }

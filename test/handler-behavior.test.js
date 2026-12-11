@@ -1,5 +1,3 @@
-// GoatBot-Pro handler behavior: prefixOnly, suggestion, banned, onlyAdminBox,
-// adminOnly, role, countDown, onAnyEvent — exact template সহ
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -32,13 +30,13 @@ test("prefix-only: Hey I'm alive exact", async () => {
   assert.equal(sent[0].content.text, "𝗛𝗲𝘆! I'm alive\n━━━━━━━━━━━━━━━━━\n› /help to see all commands");
 });
 
-test("command not found: suggestion সহ", async () => {
+test("command not found: with suggestion", async () => {
   const { sent, sock } = harness();
   await handleMessage({ sock, msg: msg("/pign"), commands: await loadCommands(), store: new Store(tmp()), startedAt: Date.now() });
   assert.match(sent[0].content.text, /Command Not Found[\s\S]*› \/ping/);
 });
 
-test("banned user: exact template, command চলে না", async () => {
+test("banned user: exact template, command does not run", async () => {
   const { sent, sock } = harness();
   const goat = new GoatBotCompat({ sock, dataDir: tmp() });
   goat.store.data.users["8801222222222"] = { userID: "8801222222222", banned: { status: true, reason: "spam", date: "11/12/2026" }, data: {} };
@@ -65,7 +63,7 @@ test("role 1 command non-admin: onlyAdmin exact", async () => {
   assert.match(sent[0].content.text, /Only group admins can use "kick"/);
 });
 
-test("countDown: দ্বিতীয়বার waitingForCommand", async () => {
+test("countDown: second time waitingForCommand", async () => {
   const { sent, sock } = harness();
   const commands = await loadCommands();
   const store = new Store(tmp());
@@ -92,11 +90,11 @@ test("compat onAnyEvent + role object onChat skip", async () => {
     onAnyEvent: async () => { any++; }, onChat: async () => { chat++; }, onStart: async () => {} });
   await goat.handleMessage(msg("hello"));
   assert.equal(any, 1);
-  assert.equal(chat, 0); // role 2 onChat, sender role 0
+  assert.equal(chat, 0);
 });
 
 import { handleGroupParticipants } from "../bot/handler.js";
-test("events: antileave নিজে leave করলে re-add, checkwarn 3 warn kick, logsbot DM", async () => {
+test("events: antileave re-adds on self-leave, checkwarn kicks after 3 warns, logsbot DM", async () => {
   const sent = [], updates = [];
   const sock = {
     user: { id: "8801000000000:1@s.whatsapp.net" },
@@ -105,15 +103,15 @@ test("events: antileave নিজে leave করলে re-add, checkwarn 3 warn
     groupParticipantsUpdate: async (g, p, a) => updates.push({ g, p, a }),
   };
   const store = new Store(tmp());
-  // antileave
+
   await handleGroupParticipants({ sock, store, update: { id: "123@g.us", participants: ["8801222222222@s.whatsapp.net"], action: "remove", author: "8801222222222@s.whatsapp.net" } });
   assert.deepEqual(updates[0].a, "add");
-  // checkwarn
+
   const goat = new GoatBotCompat({ sock, dataDir: tmp() });
   goat.store.data.threads["123@g.us"] = { threadID: "123@g.us", settings: {}, data: { warns: { "8801222222222": 3 } }, banned: { status: false } };
   await handleGroupParticipants({ sock, store, goat, update: { id: "123@g.us", participants: ["8801222222222@s.whatsapp.net"], action: "add", author: "8801111111111@s.whatsapp.net" } });
   assert.equal(updates[1].a, "remove");
-  // logsbot + bot-added alive
+
   config.adminBot.push("8801999999999");
   try {
     await handleGroupParticipants({ sock, store, update: { id: "123@g.us", participants: ["8801000000000@s.whatsapp.net"], action: "add", author: "8801111111111@s.whatsapp.net" } });
@@ -128,20 +126,20 @@ test("welcome card: PNG 1200x630, XML escape, avatar composite, handler image+ca
   const svg = buildWelcomeSvg({ userName: "<script>&\"x\"", groupName: "A<B> & C", memberCount: 7 });
   assert.ok(!svg.includes("<script>") && svg.includes("&lt;script&gt;") && svg.includes("Member #7"));
   const plain = await makeWelcomeCard({ userName: "@8801222222222", groupName: "Test <Group>", memberCount: 3 });
-  assert.deepEqual([...plain.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]); // PNG magic
+  assert.deepEqual([...plain.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
   const meta = await sharp(plain).metadata();
   assert.equal(meta.width, 1200); assert.equal(meta.height, 630);
-  // আসল avatar buffer + নষ্ট buffer দুটোই card দেয় (নষ্টটা initials fallback)
+
   const avatar = await sharp({ create: { width: 64, height: 64, channels: 3, background: "#ff0000" } }).png().toBuffer();
   assert.ok((await makeWelcomeCard({ userName: "Akash", groupName: "G", avatarBuffer: avatar })).length > 1000);
   assert.ok((await makeWelcomeCard({ userName: "Akash", groupName: "G", avatarBuffer: Buffer.from("junk") })).length > 1000);
-  // avatar fetch: privacy/fail/size-cap সব null
+
   assert.equal(await fetchAvatarBuffer({}, "1@s.whatsapp.net"), null);
   assert.equal(await fetchAvatarBuffer({ profilePictureUrl: async () => { throw new Error("privacy"); } }, "1@s.whatsapp.net"), null);
   assert.equal(await fetchAvatarBuffer(
     { profilePictureUrl: async () => "https://x.test/a.jpg" }, "1@s.whatsapp.net",
     { maxBytes: 2, fetchFn: async () => new Response(Buffer.alloc(10)) }), null);
-  // handler: welcomeCard on থাকলে join-এ image+caption+mention, off থাকলে text
+
   const sent = [];
   const sock = {
     user: { id: "8801000000000:1@s.whatsapp.net" },

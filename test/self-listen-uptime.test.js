@@ -1,5 +1,3 @@
-// optionsWa.selfListenEvent + serverUptime.socket (SSE) equivalent test।
-// Fake sock + আসল local HTTP server — আসল WhatsApp login নয়।
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -22,24 +20,24 @@ function fakeSock(sent) {
   };
 }
 
-test("selfListenEvent=false: bot-authored add/remove + নিজের reaction ঢোকে না, অন্যেরটা ঢোকে", async () => {
+test("selfListenEvent=false: bot-authored add/remove + own reaction do not come in, others' do", async () => {
   const sent = [];
   const sock = fakeSock(sent);
   const store = new Store(tmp());
   const prev = config.selfListenEvent;
   config.selfListenEvent = false;
   try {
-    // bot নিজে add করেছে -> welcome যাবে না
+
     await handleGroupParticipants({ sock, store, update: { id: "123@g.us", participants: ["8801222222222@s.whatsapp.net"], action: "add", author: BOT } });
     assert.equal(sent.length, 0);
-    // অন্য কেউ add করেছে -> welcome যাবে
+
     await handleGroupParticipants({ sock, store, update: { id: "123@g.us", participants: ["8801222222222@s.whatsapp.net"], action: "add", author: "8801111111111@s.whatsapp.net" } });
     assert.equal(sent.length, 1);
-    // নিজের reaction: reactUnsend delete চলবে না
+
     await handleReaction({ sock, reaction: { key: { remoteJid: "123@g.us", participant: BOT, fromMe: true }, reaction: { text: "😡", key: { id: "x", remoteJid: "123@g.us" } } } });
     assert.equal(sent.length, 1);
   } finally { config.selfListenEvent = prev; }
-  // default (true): নিজের reaction-এ reactUnsend delete চলে (আগের আচরণ)
+
   await handleReaction({ sock, reaction: { key: { remoteJid: "123@g.us", participant: BOT, fromMe: true }, reaction: { text: "😡", key: { id: "x", remoteJid: "123@g.us" } } } });
   assert.equal(sent.length, 2);
   assert.ok(sent[1].content.delete);
@@ -58,7 +56,7 @@ const baseCfg = (socket) => ({
   serverUptime: { enable: true, port: 0, socket },
 });
 
-test("serverUptime.socket SSE: token ছাড়া 401, token-এ event stream, health অক্ষত", async () => {
+test("serverUptime.socket SSE: 401 without token, event stream with token, health intact", async () => {
   await withServer(baseCfg({ enable: true, channelName: "uptime", verifyToken: "s3cret" }), async (base) => {
     assert.equal((await fetch(`${base}/health`)).status, 200);
     assert.equal((await fetch(`${base}/uptime/uptime`)).status, 401);
@@ -74,7 +72,7 @@ test("serverUptime.socket SSE: token ছাড়া 401, token-এ event stream
   });
 });
 
-test("serverUptime.socket token না থাকলে channel নাই (fail-closed), খারাপ channelName fallback", async () => {
+test("serverUptime.socket: no channel without token (fail-closed), bad channelName fallback", async () => {
   await withServer(baseCfg({ enable: true, channelName: "uptime", verifyToken: "" }), async (base) => {
     assert.equal((await fetch(`${base}/uptime/uptime?token=x`)).status, 404);
     assert.equal((await fetch(`${base}/health`)).status, 200);

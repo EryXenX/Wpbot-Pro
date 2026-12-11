@@ -23,7 +23,7 @@ test("goat-utils: findUid/getExtFromUrl/removeHomeDir/log/loading", async () => 
   assert.equal(typeof u.loading.info, "function");
 });
 
-test("uploadImgbb: key ছাড়া error, mock fetch-এ data.image.url; মৃত service স্পষ্ট error", async () => {
+test("uploadImgbb: error without key, data.image.url with mock fetch; dead services give clear error", async () => {
   await assert.rejects(u.uploadImgbb("https://x.test/a.jpg", "url", { apiKey: "" }), /IMGBB_API_KEY/);
   const fetchFn = async (url, opts) => {
     assert.match(url, /api\.imgbb\.com/);
@@ -37,7 +37,7 @@ test("uploadImgbb: key ছাড়া error, mock fetch-এ data.image.url; ম
   assert.throws(() => new u.GoatBotApis("k").textToImage(), /GoatBotApis/);
 });
 
-test("getStreamsFromAttachment: url stream + buffer passthrough + url-হীন error", async () => {
+test("getStreamsFromAttachment: url stream + buffer passthrough + error without url", async () => {
   const fetchFn = async () => new Response("hi");
   const [stream, buf] = await u.getStreamsFromAttachment(
     [{ url: "https://x.test/a" }, Buffer.from("b")], fetchFn);
@@ -57,7 +57,7 @@ test("global.db live array + global.data banned sync + Threads wrapper", async (
   assert.equal(global.db.allUserData.find((x) => x.userID === "8801").money, 5);
   global.db.allThreadData = [{ threadID: "123@g.us", threadName: "G", data: {} }];
   assert.equal((await goat.threadsData.get("123@g.us")).threadName, "G");
-  // allbox ধাঁচ: Threads.setData + threadBanned.set -> handler gate-এর record
+
   const rec = await global.GoatBot.Threads.getData("123@g.us");
   await global.GoatBot.Threads.setData("123@g.us", { data: { ...rec.data, banned: 1 } });
   global.data.threadBanned.set("123@g.us", { dateAdded: "now" });
@@ -71,7 +71,7 @@ test("global.db live array + global.data banned sync + Threads wrapper", async (
   assert.equal(typeof global.utils.log.dev, "function");
 });
 
-test("api.getThreadList: INBOX-এ group list, PENDING-এ খালি, sock ছাড়া খালি", async () => {
+test("api.getThreadList: group list for INBOX, empty for PENDING, empty without sock", async () => {
   const sock = {
     groupFetchAllParticipating: async () => ({
       "1@g.us": { id: "1@g.us", subject: "One", participants: [{ id: "8801@s.whatsapp.net", admin: "admin" }] },
