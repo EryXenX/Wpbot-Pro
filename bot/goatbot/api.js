@@ -114,9 +114,7 @@ export function makeApi(ctx) {
     if (!isValidQuotedMessage(quoted)) quoted = null;
     const rawSend = async (c, opts = {}) => {
       const { quoted: q, ...rest } = opts;
-      const sentMsg = q
-        ? await sendQuotedSafe(sock(), jid, c, q, rest)
-        : await sock().sendMessage(jid, c, rest);
+      const sentMsg = await sendQuotedSafe(sock(), jid, c, q, rest);
       if (sentMsg?.key) {
         ctx.messageCache?.put(sentMsg.key, sentMsg.message || c);
         if (isValidQuotedMessage(sentMsg)) ctx.msgStore?.set(String(sentMsg.key.id), sentMsg);

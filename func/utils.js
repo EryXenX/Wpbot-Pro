@@ -132,13 +132,22 @@ export function deleteKeyFor(sock, remoteJid, id, existingKey = null) {
 }
 
 export async function sendQuotedSafe(sock, jid, content, quoted, opts = {}) {
-  if (!isValidQuotedMessage(quoted)) return sock.sendMessage(jid, content, opts);
-  try {
-    return await sock.sendMessage(jid, content, { ...opts, quoted });
-  } catch (err) {
-    console.warn(`Quoted send failed, retrying without quoted: ${err?.message || err}`);
-    return sock.sendMessage(jid, content, opts);
+  const isMedia = ["image", "video", "audio", "document", "sticker"].some((k) => content?.[k]);
+  const attempts = isMedia ? 3 : 1;
+  let lastErr;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      if (i === 0 && isValidQuotedMessage(quoted)) {
+        return await sock.sendMessage(jid, content, { ...opts, quoted });
+      }
+      return await sock.sendMessage(jid, content, opts);
+    } catch (err) {
+      lastErr = err;
+      console.warn(`Send failed (try ${i + 1}/${attempts}): ${err?.message || err}`);
+      if (i + 1 < attempts) await new Promise((r) => setTimeout(r, 1000));
+    }
   }
+  throw lastErr;
 }
 
 export function parseCommand(text, prefix) {
