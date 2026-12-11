@@ -44,7 +44,7 @@ Status of every GoatBot-Pro (EryXenX/GoatBot-Pro) system:
 | thread color/emoji/nickname, changeAvatar, getAppState | impossible | not in WhatsApp API (no-op/error in compat layer) |
 | logger/ (loading, logColor), func/ (colors, prism) | equivalent | pino logger |
 | update.js / updater.js / restoreBackup.js | equivalent | none — git pull + keep session/data folder backup yourself |
-| EryXenX.js / index.js entry, Dockerfile, Procfile | equivalent | index.js + Procfile + railway.json |
+| EryXenX.js / index.js entry, Dockerfile | equivalent | index.js + Dockerfile |
 
 \* Earlier estimate: of 169 files ~111 should run, 38 Facebook-specific, 20 will need packages.
 

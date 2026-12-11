@@ -79,14 +79,14 @@ QR scan or pairing code (see Setup above). No cookie/password needed.
 
 ### 3. Deploy
 
-**Railway or a VPS** — either works:
+**Docker** — the included `Dockerfile` is all you need (Railway, a VPS, or anywhere Docker runs):
 
 ```bash
-npm install
-node index.js
+docker build -t wpbot-pro .
+docker run -d --name wpbot-pro -v wpbot-session:/app/session -v wpbot-data:/app/data wpbot-pro
 ```
 
-On Railway, just connect the repo (`railway.json` is included).
+On Railway, just connect the repo — it builds from the `Dockerfile` automatically.
 **A volume is essential:** without mounting `/app/session` (and optionally `/app/data`),
 the session is wiped on every redeploy and you'll have to scan the QR again. Set the
 `SESSION_DIR=/app/session`, `DATA_DIR=/app/data` variables to match the volume.
@@ -305,15 +305,14 @@ Wpbot-Pro/
 ├── EryXenX.js            # entry — supervisor (crash restart, stops on ban) + credit
 ├── versions.json
 ├── update.js / updater.js / restoreBackup.js
-├── Dockerfile / Procfile / railway.json
+├── Dockerfile
 ├── INVENTORY.md          # GoatBot-Pro system → Wpbot-Pro status
 └── session/              # WhatsApp login (not committed to git)
 ```
 
-## ◈ Test
+## ◈ Check
 
 ```bash
-npm test        # unit tests — no QR/login needed
 npm run check   # syntax check for all files
 ```
 
