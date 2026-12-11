@@ -1,6 +1,6 @@
-// GoatBot-Pro compatibility layer — scripts/cmds + scripts/events-এ
-// GoatBot-এর ফাইল হুবহু রেখে দিলেই WhatsApp-এ চলবে (যেগুলো Facebook-only
-// API ব্যবহার করে না)। Hook: onStart / onChat / onEvent / onReply /
+// GoatBot-Pro compatibility layer — dropping GoatBot files into scripts/cmds + scripts/events
+// as-is will run them on WhatsApp (those that don't use Facebook-only
+// APIs). Hooks: onStart / onChat / onEvent / onReply /
 // onReaction / onLoad / onFirstChat। Context: api, message, event, args,
 // usersData, threadsData, globalData, dashBoardData, getLang, role, prefix,
 // commandName, envCommands, envEvents, envGlobal।
@@ -33,7 +33,7 @@ export class GoatBotCompat {
     this.onReply = new Map(); // messageID -> { commandName, author, ... }
     this.onReaction = new Map();
     this.loadErrors = [];
-    this.keyStore = new Map(); // messageID -> Baileys key (reaction/unsend/edit-এর জন্য)
+    this.keyStore = new Map(); // messageID -> Baileys key (for reaction/unsend/edit)
     this.names = new Map(); // number -> pushName
     this.cooldowns = new Map();
     this.seenThreads = new Set();
@@ -79,7 +79,7 @@ export class GoatBotCompat {
   }
 
   _installGlobals() {
-    // GoatBot command ফাইলগুলো global.GoatBot / global.utils / global.db ধরে নেয়
+    // GoatBot command files assume global.GoatBot / global.utils / global.db
     global.GoatBot = {
       commands: this.commands,
       eventCommands: this.eventCommands,
@@ -98,8 +98,8 @@ export class GoatBotCompat {
       onEvent: [],
       fcaApi: this.api,
       botID: "",
-      reLoginBot: () => { throw new Error("reLoginBot Facebook-specific — WhatsApp-এ নাই"); },
-      // legacy Threads/Users (allbox-এর মতো পুরনো command): getData/setData/delData
+      reLoginBot: () => { throw new Error("reLoginBot is Facebook-specific — not on WhatsApp"); },
+      // legacy Threads/Users (old commands like allbox): getData/setData/delData
       Threads: {
         getData: (id) => this.threadsData.get(id),
         setData: (id, data) => this.threadsData.set(id, data),
@@ -117,8 +117,8 @@ export class GoatBotCompat {
       getTime: (format) => goatUtils.getTime(format, config.timeZone),
       getPrefix: () => config.prefix,
       log: goatUtils.makeLog(this.logger),
-      // WhatsApp media attachment (_wa raw message) Baileys দিয়ে download করে
-      // buffer দেয়; url-ওয়ালা হলে generic stream version
+      // Downloads WhatsApp media attachment (_wa raw message) via Baileys and
+      // returns buffer; for url ones, the generic stream version
       getStreamsFromAttachment: async (attachments) => {
         const out = [];
         for (const att of attachments || []) {
@@ -132,7 +132,7 @@ export class GoatBotCompat {
         }
         return out;
       },
-      drive: { getFile: () => { throw new Error("global.utils.drive (Google Drive) WhatsApp bot-এ নাই"); } },
+      drive: { getFile: () => { throw new Error("global.utils.drive (Google Drive) not available in WhatsApp bot"); } },
     };
     global.db = {
       usersData: this.usersData,
@@ -145,8 +145,8 @@ export class GoatBotCompat {
       dashBoardModel: this.dashBoardModel,
     };
     // global.db.allUserData/allThreadData/allGlobalData/allDashBoardData:
-    // live array view (badwords/busy .find করে); assign করলে collection বদলে যায়
-    // (jsontomongodb/jsontosqlite migration command-এর আচরণ)
+    // live array view (badwords/busy .find on it); assigning replaces the collection
+    // (behavior of jsontomongodb/jsontosqlite migration commands)
     for (const [prop, coll, idKey] of [
       ["allUserData", "users", "userID"], ["allThreadData", "threads", "threadID"],
       ["allGlobalData", "global", "key"], ["allDashBoardData", "dashboard", "userID"],
@@ -164,8 +164,8 @@ export class GoatBotCompat {
         },
       });
     }
-    // global.data.threadBanned/userBanned Map — set/delete record-এর
-    // banned.status-এর সাথেও sync হয়, যাতে handler gate সত্যিই কাজ করে
+    // global.data.threadBanned/userBanned Map — set/delete also syncs with the record's
+    // banned.status, so the handler gate actually works
     const bannedMap = (coll, layer) => {
       const map = new Map();
       for (const [id, rec] of Object.entries(this.store.data[coll])) {
@@ -195,7 +195,7 @@ export class GoatBotCompat {
   }
 
   async load() {
-    // reload-এ মুছে ফেলা/ignore করা command যেন থেকে না যায়
+    // so deleted/ignored commands don't linger on reload
     this.commands.clear();
     this.eventCommands.clear();
     const cmds = await loadGoatDir(this.cmdsDir, { ignore: this.ignoreCmds });
@@ -215,7 +215,7 @@ export class GoatBotCompat {
       this.eventCommands.set(mod.config.name.toLowerCase(), mod);
       mod.__file = file;
     }
-    // onLoad hook (bot চালুর সময় একবার)
+    // onLoad hook (once at bot startup)
     for (const mod of new Set(this.commands.values())) {
       if (typeof mod.onLoad === "function") {
         try { await mod.onLoad(this._context(mod, null, [])); }
@@ -223,10 +223,10 @@ export class GoatBotCompat {
       }
     }
     for (const e of this.loadErrors) {
-      this.logger.warn?.(`[goatbot] ${e.file} load হয়নি: ${e.error}`);
+      this.logger.warn?.(`[goatbot] ${e.file} failed to load: ${e.error}`);
     }
     const names = [...new Set([...this.commands.values()].map((m) => m.config.name))];
-    if (names.length) this.logger.log?.(`[goatbot] ${names.length}টা GoatBot command load হয়েছে: ${names.join(", ")}`);
+    if (names.length) this.logger.log?.(`[goatbot] ${names.length} GoatBot commands loaded: ${names.join(", ")}`);
     return { commands: names, events: [...this.eventCommands.keys()], errors: this.loadErrors };
   }
 
@@ -244,7 +244,7 @@ export class GoatBotCompat {
     };
   }
 
-  // GoatBot getRoleConfig: role number বা {onStart,onChat,onReply,onReaction}, thread setRole override
+  // GoatBot getRoleConfig: role number or {onStart,onChat,onReply,onReaction}, thread setRole override
   _roleConfig(mod, event) {
     let rc;
     if (typeof mod.config.role === "number") rc = { onStart: mod.config.role };
@@ -272,7 +272,7 @@ export class GoatBotCompat {
     return this._L(event, key, formatTime(), name, stack);
   }
 
-  // GoatBot isBannedOrOnlyAdmin — true হলে block (reply সহ)
+  // GoatBot isBannedOrOnlyAdmin — true means block (with reply)
   async _gate(event, commandName, role) {
     if (role >= 2) return false;
     const hide = this._hideNoti(event);
@@ -339,8 +339,8 @@ export class GoatBotCompat {
     const mentions = {};
     for (const jid of getMentioned(msg)) mentions[jidNumber(jid)] = this.names.get(jidNumber(jid)) || jidNumber(jid);
     const attachments = extractAttachments(msg.message, { id: msg.key.id, waMessage: msg });
-    // quoted message-এর attachment: synthetic raw message বানিয়ে _wa-তে
-    // রাখা হয়, যাতে getStreamsFromAttachment quoted media-ও নামাতে পারে
+    // quoted message attachment: synthetic raw message built and kept in _wa,
+    // so getStreamsFromAttachment can download quoted media too
     const quotedWa = quoted
       ? {
           key: {
@@ -390,11 +390,11 @@ export class GoatBotCompat {
     return 0;
   }
 
-  // return true হলে message-টা GoatBot command হিসেবে handle হয়েছে
+  // returns true if the message was handled as a GoatBot command
   async handleMessage(msg) {
     const event = this.toEvent(msg);
     if (!event.threadID || event.threadID === "status@broadcast") return false;
-    // handlerCheckData: user/thread record প্রথম message-এ তৈরি
+    // handlerCheckData: user/thread record created on first message
     if (!this.store.data.users[event.senderID]) await this.usersData.create(event.senderID).catch(() => {});
     if (!this.store.data.threads[event.threadID]) await this.threadsData.create(event.threadID).catch(() => {});
     const role = await this._roleOf(event);
@@ -403,7 +403,7 @@ export class GoatBotCompat {
     const args = parsed?.args || event.body.split(/\s+/).filter(Boolean);
     const hide = this._hideNoti(event);
 
-    // onAnyEvent: সব message-এ
+    // onAnyEvent: on all messages
     for (const mod of new Set(this.commands.values())) {
       if (typeof mod.onAnyEvent !== "function") continue;
       try {
@@ -414,7 +414,7 @@ export class GoatBotCompat {
       }
     }
 
-    // onReply: bot-এর registered message-এ reply দিলে
+    // onReply: when replying to a bot-registered message
     const replyTo = event.messageReply?.messageID;
     if (replyTo && this.onReply.has(String(replyTo))) {
       const Reply = this.onReply.get(String(replyTo));
@@ -440,8 +440,8 @@ export class GoatBotCompat {
       return true;
     }
 
-    // onChat / onFirstChat: prefix ছাড়াই সব message-এ (role check সহ;
-    // handler function return করলেই banned/admin gate — GoatBot-এর মতো)
+    // onChat / onFirstChat: on all messages without prefix (with role check;
+    // returning a handler function triggers banned/admin gate — like GoatBot)
     const first = !this.seenThreads.has(event.threadID);
     this.seenThreads.add(event.threadID);
     for (const mod of new Set(this.commands.values())) {
@@ -477,7 +477,7 @@ export class GoatBotCompat {
         sender: event.senderID, chatJid: event.threadID,
         commandName: mod.config.name, isOwner: role >= 2,
       });
-      if (!gate.ok) return true; // anti-ban: চুপ করে drop
+      if (!gate.ok) return true; // anti-ban: drop silently
     }
     const needRole = this._roleConfig(mod, event).onStart;
     if (role < needRole) {
@@ -557,7 +557,7 @@ export class GoatBotCompat {
     }
   }
 
-  // groups.update -> onEvent (log:thread-name ইত্যাদি)
+  // groups.update -> onEvent (log:thread-name etc.)
   async handleGroupUpdate(update) {
     const event = {
       type: "event", threadID: update.id, messageID: "", senderID: "",

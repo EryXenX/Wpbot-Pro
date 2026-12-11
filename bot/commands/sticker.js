@@ -1,5 +1,5 @@
-// ছবিকে reply করে /sticker দিলে WhatsApp sticker (512x512 webp) বানিয়ে পাঠায়।
-// Video sticker-এর জন্য ffmpeg লাগবে — সেটা এখন placeholder message দেয়।
+// Replying to an image with /sticker makes and sends a WhatsApp sticker (512x512 webp).
+// Video stickers need ffmpeg — that gives a placeholder message for now.
 
 import { downloadMediaMessage } from "@whiskeysockets/baileys";
 import sharp from "sharp";
@@ -10,8 +10,8 @@ export default {
     name: "sticker",
     aliases: ["s"],
     category: "media",
-    description: "ছবিকে reply করে sticker বানানো",
-    usage: "ছবিতে reply করে: sticker",
+    description: "Make a sticker by replying to an image",
+    usage: "Reply to an image: sticker",
     role: 0,
   },
   async run({ sock, msg, chatJid, reply }) {
@@ -21,9 +21,9 @@ export default {
 
     if (!target) {
       if (quoted?.message?.videoMessage) {
-        return reply("🎬 Video sticker এখনো আসেনি (ffmpeg লাগবে) — ছবি দিয়ে try করো।");
+        return reply("🎬 Video stickers are not here yet (ffmpeg needed) — try with an image.");
       }
-      return reply("❌ একটা ছবিকে reply করে sticker লিখো।");
+      return reply("❌ Reply to an image and type sticker.");
     }
 
     const buffer = await downloadMediaMessage(

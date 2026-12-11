@@ -1,4 +1,4 @@
-// data/ ফোল্ডারের সবচেয়ে নতুন backup-*.json থেকে db.json + goatbot-data.json restore করে।
+// Restores db.json + goatbot-data.json from the newest backup-*.json in the data/ folder.
 import fs from "node:fs";
 import path from "node:path";
 const dataDir = process.env.DATA_DIR || "./data";
@@ -10,5 +10,5 @@ for (const target of ["db.json", "goatbot-data.json"]) {
   const pick = backups.at(-1) || legacy.at(-1);
   if (pick) { fs.copyFileSync(path.join(dataDir, pick), path.join(dataDir, target)); console.log(`✅ ${pick} → ${target}`); restored++; }
 }
-if (!restored) console.log("কোনো backup পাওয়া গেল না:", dataDir);
-else console.log("Bot restart দাও।");
+if (!restored) console.log("No backup found:", dataDir);
+else console.log("Restart the bot.");

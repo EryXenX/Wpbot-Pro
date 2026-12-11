@@ -1,1 +1,191 @@
-{"adminBot": [], "adminOnly": {"enable": false, "ignoreCommand": []}, "antiBan": {"broadcastGuard": {"enable": true, "maxSameTextChats": 3, "windowMs": 300000}, "duplicateWindowMs": 60000, "enable": true, "firstContact": {"notes": "true = bot আগে থেকে অচেনা নম্বরে নিজে থেকে message পাঠাবে না, শুধু reply দেবে", "onlyReply": true}, "groupOpsPerHour": 10, "minSendGapMs": 2500, "newPairingQuietMinutes": 30, "notes": "সব tunable, default safe। তবু unofficial bot-এ 100% ban-free guarantee সম্ভব না।", "perGroupPerMinute": 10, "perUserPerMinute": 6, "warmup": {"days": 7, "enable": true, "maxPerDay": 300, "maxPerMinute": 6, "notes": "প্রথম 30min কোনো send না (newPairingQuietMinutes), তারপর 7 দিন warmup: daily cap ramp 50→100→150→200→250→300, per-minute cap কম"}}, "antiInbox": false, "applyNickNameToProfile": false, "autoLoadScripts": {"enable": false, "ignoreCmds": "", "ignoreEvents": "", "notes": "scripts/cmds বা events edit করলে auto reload"}, "autoReloginWhenChangeAccount": false, "autoRestart": {"notes": "millisecond সংখ্যা (3600000 = 1hr) বা cron '0 0 * * *' (প্রতিদিন রাত 12টা, timeZone অনুযায়ী)", "time": null}, "autoRestartWhenListenError": true, "autoUptime": {"enable": false, "notes": "timeInterval সেকেন্ডে নিজের url ping করে", "timeInterval": 180, "url": ""}, "autoseen": {"enable": false, "notes": "true = message এলে সাথে সাথে read receipt (blue tick). Anti-ban: default off — instant blue tick + instant reply bot pattern"}, "dashBoard": {"enable": false, "expireVerifyCode": 300000, "notes": "enable করলে http://host:port-এ status dashboard. Login token env DASHBOARD_TOKEN-এ দাও, না দিলে dashboard চালু হবে না।", "port": 12001}, "database": {"autoRefreshThreadInfoFirstTime": true, "autoSyncWhenStart": false, "notes": "type: sqlite | json | mongodb. MongoDB হলে uriMongodb-তে না দিয়ে env MONGODB_URI-তে connection string দাও (credential config-এ hardcode কোরো না)।", "type": "sqlite", "uriMongodb": ""}, "enableTypingIndicator": true, "events": {"antileave": true, "checkwarn": true, "logsbot": true, "notes": "GoatBot-Pro scripts/events default behavior: antileave=নিজে leave করলে আবার add, checkwarn=join-এ 3+ warn থাকলে kick, logsbot=bot add/kick হলে adminBot-কে DM log, welcomeCard=canvas welcome ছবি (opt-in)", "welcomeCard": {"enable": false, "notes": "true = join-এ welcome canvas card ছবি (avatar/initials + group name) caption সহ যাবে; image send text-এর চেয়ে ভারী বলে default off (anti-ban), fail হলে text fallback"}}, "hideNotiMessage": {"adminOnly": false, "commandNotFound": false, "needRoleToUseCmd": false, "needRoleToUseCmdOnReaction": false, "needRoleToUseCmdOnReply": false, "threadBanned": false, "userBanned": false}, "humanizer": {"cooldownMs": 5500, "delayJitterMs": 1000, "delayMs": 1000, "enable": true, "maxPerMinute": 15, "notes": "GoatBot-Pro-এর humanizer-এর WhatsApp সংস্করণ + jitter: reply-এর আগে typing indicator সহ random delay, একই command-এর cooldown, global per-minute cap। Anti-ban-এর জন্য default on — বন্ধ করলে ban risk বাড়ে।", "perCommand": true}, "keepAlive": {"enable": false, "interval": 10, "notes": "interval মিনিটে নিজের public url ping (Render/Railway sleep ঠেকাতে)", "path": "/health", "url": ""}, "language": "en", "logEvents": {"disableAll": false, "event": true, "message": true, "message_reaction": true, "message_reply": true, "message_unsend": true, "presence": false, "read_receipt": false, "typ": false}, "nickNameBot": "Wpbot-Pro", "noPrefix": {"enable": true, "notes": "true = শুধু bot admin (adminBot) prefix ছাড়া command চালাতে পারবে"}, "notesLanguage": "languages/<code>.lang ফাইল থাকলেই চলবে (en, bn দেওয়া আছে)", "notiWhenListenError": {"discordHook": {"enable": false, "webhookUrl": ""}, "notes": "connection error হলে notification. Token/webhook env-এ দাও: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, DISCORD_WEBHOOK_URL", "telegram": {"botToken": "", "chatId": "", "enable": false}}, "optionsWa": {"autoMarkRead": false, "autoReconnect": true, "logLevel": "info", "notes": "selfListen true = নিজের নম্বর থেকে পাঠানো command-ও চলবে (group-এ owner test). updatePresence false = সবসময় online দেখাবে না (স্বাভাবিক আচরণ, anti-ban). 401/403 (logout/ban) হলে reconnect থামবে। selfListenEvent false = bot নিজে ঘটানো event (নিজের add/remove/reaction) handler-এ ঢুকবে না।", "reconnectBaseDelayMs": 5000, "reconnectMaxRetries": 10, "selfListen": true, "selfListenEvent": true, "updatePresence": false}, "prefix": "/", "reactUnsend": {"emojis": ["😡", "🤬"], "enable": true, "notes": "এই emoji react দিলে bot ওই message delete (unsend) করবে", "onlyAdmin": true}, "restartListen": {"delayAfterStopListening": 2000, "enable": false, "logNoti": true, "notes": "নির্দিষ্ট সময় পরপর connection restart (WhatsApp-এ সাধারণত লাগে না, reconnect storm ban risk বাড়ায় বলে default off)", "timeRestart": 3600000}, "serverUptime": {"enable": false, "notes": "enable হলে /health endpoint (uptime monitor-এর জন্য). socket.enable হলে socket.io-র বদলে SSE channel GET /uptime/<channelName>, token env UPTIME_SOCKET_TOKEN-এ দাও (verifyToken-এ hardcode কোরো না), token ছাড়া channel চালু হবে না।", "port": 3001, "socket": {"channelName": "uptime", "enable": false, "verifyToken": ""}}, "timeZone": "Asia/Dhaka", "whatsappAccount": {"browserName": "Chrome", "notes": "pairingNumber খালি রাখলে QR scan. নম্বর দিলে pairing code (env PAIRING_NUMBER দিয়েও হয়). proxy: null বা http://user:pass@host:port (env HTTPS_PROXY-ও চলে). Facebook-এর email/password/2FA/cookie এখানে লাগে না — WhatsApp login QR/pairing দিয়েই।", "pairingNumber": "", "proxy": null}, "whiteListMode": {"enable": false, "notes": "enable হলে শুধু এই নম্বরগুলো bot ব্যবহার করতে পারবে", "whiteListIds": []}, "whiteListModeThread": {"enable": false, "notes": "enable হলে শুধু এই group/chat JID-গুলোতে bot চলবে", "whiteListThreadIds": []}}
+{
+  "adminBot": [],
+  "adminOnly": {
+    "enable": false,
+    "ignoreCommand": []
+  },
+  "antiBan": {
+    "broadcastGuard": {
+      "enable": true,
+      "maxSameTextChats": 3,
+      "windowMs": 300000
+    },
+    "duplicateWindowMs": 60000,
+    "enable": true,
+    "firstContact": {
+      "notes": "true = the bot will not message unknown numbers on its own first, it will only reply",
+      "onlyReply": true
+    },
+    "groupOpsPerHour": 10,
+    "minSendGapMs": 2500,
+    "newPairingQuietMinutes": 30,
+    "notes": "All tunable, defaults are safe. Still, a 100% ban-free guarantee is not possible with an unofficial bot.",
+    "perGroupPerMinute": 10,
+    "perUserPerMinute": 6,
+    "warmup": {
+      "days": 7,
+      "enable": true,
+      "maxPerDay": 300,
+      "maxPerMinute": 6,
+      "notes": "No sends for the first 30min (newPairingQuietMinutes), then a 7-day warmup: daily cap ramp 50→100→150→200→250→300, lower per-minute cap"
+    }
+  },
+  "antiInbox": false,
+  "applyNickNameToProfile": false,
+  "autoLoadScripts": {
+    "enable": false,
+    "ignoreCmds": "",
+    "ignoreEvents": "",
+    "notes": "Auto-reload when scripts/cmds or events are edited"
+  },
+  "autoReloginWhenChangeAccount": false,
+  "autoRestart": {
+    "notes": "A number in milliseconds (3600000 = 1hr) or cron '0 0 * * *' (every day at midnight, per timeZone)",
+    "time": null
+  },
+  "autoRestartWhenListenError": true,
+  "autoUptime": {
+    "enable": false,
+    "notes": "Pings its own url every timeInterval seconds",
+    "timeInterval": 180,
+    "url": ""
+  },
+  "autoseen": {
+    "enable": false,
+    "notes": "true = read receipt (blue tick) immediately when a message arrives. Anti-ban: default off — instant blue tick + instant reply is a bot pattern"
+  },
+  "dashBoard": {
+    "enable": false,
+    "expireVerifyCode": 300000,
+    "notes": "If enabled, a status dashboard at http://host:port. Put the login token in env DASHBOARD_TOKEN; without it the dashboard will not start.",
+    "port": 12001
+  },
+  "database": {
+    "autoRefreshThreadInfoFirstTime": true,
+    "autoSyncWhenStart": false,
+    "notes": "type: sqlite | json | mongodb. For MongoDB, put the connection string in env MONGODB_URI instead of uriMongodb (never hardcode credentials in config).",
+    "type": "sqlite",
+    "uriMongodb": ""
+  },
+  "enableTypingIndicator": true,
+  "events": {
+    "antileave": true,
+    "checkwarn": true,
+    "logsbot": true,
+    "notes": "GoatBot-Pro scripts/events default behavior: antileave=re-add if someone leaves on their own, checkwarn=kick on join if they have 3+ warns, logsbot=DM log to adminBot when the bot is added/kicked, welcomeCard=canvas welcome image (opt-in)",
+    "welcomeCard": {
+      "enable": false,
+      "notes": "true = a welcome canvas card image (avatar/initials + group name) with caption is sent on join; image sends are heavier than text so default off (anti-ban), text fallback on failure"
+    }
+  },
+  "hideNotiMessage": {
+    "adminOnly": false,
+    "commandNotFound": false,
+    "needRoleToUseCmd": false,
+    "needRoleToUseCmdOnReaction": false,
+    "needRoleToUseCmdOnReply": false,
+    "threadBanned": false,
+    "userBanned": false
+  },
+  "humanizer": {
+    "cooldownMs": 5500,
+    "delayJitterMs": 1000,
+    "delayMs": 1000,
+    "enable": true,
+    "maxPerMinute": 15,
+    "notes": "WhatsApp version of GoatBot-Pro's humanizer + jitter: random delay with typing indicator before replying, cooldown for the same command, global per-minute cap. Default on for anti-ban — turning it off increases ban risk.",
+    "perCommand": true
+  },
+  "keepAlive": {
+    "enable": false,
+    "interval": 10,
+    "notes": "Pings its own public url every interval minutes (to prevent Render/Railway sleep)",
+    "path": "/health",
+    "url": ""
+  },
+  "language": "en",
+  "logEvents": {
+    "disableAll": false,
+    "event": true,
+    "message": true,
+    "message_reaction": true,
+    "message_reply": true,
+    "message_unsend": true,
+    "presence": false,
+    "read_receipt": false,
+    "typ": false
+  },
+  "nickNameBot": "Wpbot-Pro",
+  "noPrefix": {
+    "enable": true,
+    "notes": "true = only bot admins (adminBot) can run commands without a prefix"
+  },
+  "notesLanguage": "Works as long as a languages/<code>.lang file exists (en, bn are included)",
+  "notiWhenListenError": {
+    "discordHook": {
+      "enable": false,
+      "webhookUrl": ""
+    },
+    "notes": "Notification on connection error. Put tokens/webhook in env: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, DISCORD_WEBHOOK_URL",
+    "telegram": {
+      "botToken": "",
+      "chatId": "",
+      "enable": false
+    }
+  },
+  "optionsWa": {
+    "autoMarkRead": false,
+    "autoReconnect": true,
+    "logLevel": "info",
+    "notes": "selfListen true = commands sent from your own number also work (owner testing in groups). updatePresence false = won't always show online (normal behavior, anti-ban). Reconnect stops on 401/403 (logout/ban). selfListenEvent false = events caused by the bot itself (its own add/remove/reaction) won't enter handlers.",
+    "reconnectBaseDelayMs": 5000,
+    "reconnectMaxRetries": 10,
+    "selfListen": true,
+    "selfListenEvent": true,
+    "updatePresence": false
+  },
+  "prefix": "/",
+  "reactUnsend": {
+    "emojis": [
+      "😡",
+      "🤬"
+    ],
+    "enable": true,
+    "notes": "Reacting with this emoji makes the bot delete (unsend) that message",
+    "onlyAdmin": true
+  },
+  "restartListen": {
+    "delayAfterStopListening": 2000,
+    "enable": false,
+    "logNoti": true,
+    "notes": "Restart the connection at set intervals (usually not needed on WhatsApp, default off because reconnect storms increase ban risk)",
+    "timeRestart": 3600000
+  },
+  "serverUptime": {
+    "enable": false,
+    "notes": "If enabled, a /health endpoint (for uptime monitors). If socket.enable, an SSE channel GET /uptime/<channelName> instead of socket.io; put the token in env UPTIME_SOCKET_TOKEN (don't hardcode it in verifyToken), the channel won't start without a token.",
+    "port": 3001,
+    "socket": {
+      "channelName": "uptime",
+      "enable": false,
+      "verifyToken": ""
+    }
+  },
+  "timeZone": "Asia/Dhaka",
+  "whatsappAccount": {
+    "browserName": "Chrome",
+    "notes": "Leave pairingNumber empty for QR scan. If a number is given, pairing code is used (env PAIRING_NUMBER also works). proxy: null or http://user:pass@host:port (env HTTPS_PROXY also works). Facebook email/password/2FA/cookie are not needed here — WhatsApp login is via QR/pairing only.",
+    "pairingNumber": "",
+    "proxy": null
+  },
+  "whiteListMode": {
+    "enable": false,
+    "notes": "If enabled, only these numbers can use the bot",
+    "whiteListIds": []
+  },
+  "whiteListModeThread": {
+    "enable": false,
+    "notes": "If enabled, the bot only runs in these group/chat JIDs",
+    "whiteListThreadIds": []
+  }
+}

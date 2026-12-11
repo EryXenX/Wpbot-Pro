@@ -1,12 +1,12 @@
-// GoatBot out-এর WhatsApp equivalent: bot group ছেড়ে যাবে (groupLeave)।
-// ভুল করে চালু হওয়া ঠেকাতে `out confirm` লাগবে, group admin only।
+// WhatsApp equivalent of GoatBot out: the bot leaves the group (groupLeave).
+// `out confirm` is required to prevent accidental use, group admin only.
 
 export default {
   config: {
     name: "out",
     aliases: ["leave"],
     category: "group",
-    description: "Bot group ছেড়ে যাবে (admin only, confirm লাগবে)",
+    description: "Bot leaves the group (admin only, confirm required)",
     usage: "out confirm",
     role: 1,
     groupOnly: true,
@@ -14,9 +14,9 @@ export default {
   },
   async run({ sock, chatJid, args, reply }) {
     if ((args[0] || "").toLowerCase() !== "confirm")
-      return reply("⚠️ সত্যিই bot-কে এই group থেকে বের করতে চাইলে লিখো: out confirm");
-    // leave-এর পর আর message পাঠানো যাবে না — আগে বিদায়, তারপর leave
-    await reply("👋 ঠিক আছে, bot এই group ছেড়ে যাচ্ছে।");
+      return reply("⚠️ If you really want to remove the bot from this group, type: out confirm");
+    // no message can be sent after leaving — goodbye first, then leave
+    await reply("👋 OK, the bot is leaving this group.");
     await sock.groupLeave(chatJid);
   },
 };

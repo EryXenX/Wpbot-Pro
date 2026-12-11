@@ -1,6 +1,6 @@
-// GoatBot-Pro-এর মতো config.json system — সব setting config.json-এ,
-// credential/secret শুধু environment variable-এ (hardcode করা যাবে না)।
-// Env দিলে config.json-এর ওপর override হবে (Railway Variables-এর জন্য)।
+// GoatBot-Pro-style config.json system — all settings in config.json,
+// credentials/secrets only in environment variables (never hardcode them).
+// Env values override config.json (for Railway Variables).
 
 import fs from "node:fs";
 import path from "node:path";
@@ -45,7 +45,7 @@ export const config = {
   language: process.env.LANGUAGE || c.language || "en",
   timeZone: c.timeZone || "Asia/Dhaka",
   antiInbox: bool(process.env.ANTI_INBOX, !!c.antiInbox),
-  autoseen: c.autoseen || { enable: false }, // default off: প্রতি message-এ instant blue tick anti-ban red flag
+  autoseen: c.autoseen || { enable: false }, // default off: instant blue tick on every message is an anti-ban red flag
   events: c.events || { antileave: true, checkwarn: true, logsbot: true },
   enableTypingIndicator: c.enableTypingIndicator !== false,
   humanizer: c.humanizer || { enable: true, delayMs: 1200, delayJitterMs: 1800, cooldownMs: 5500, perCommand: true, maxPerMinute: 20 },
@@ -72,7 +72,7 @@ export const config = {
     ...(c.serverUptime || { enable: false, port: 3001 }),
     socket: {
       ...(c.serverUptime?.socket || {}),
-      // secret config-এ hardcode না করে env-এ দাও; env থাকলে সেটাই জেতে
+      // put the secret in env instead of hardcoding it in config; env wins if set
       verifyToken: process.env.UPTIME_SOCKET_TOKEN || c.serverUptime?.socket?.verifyToken || "",
     },
   },
@@ -88,8 +88,8 @@ export const config = {
   logEvents: c.logEvents || {},
   optionsWa: c.optionsWa || {},
   selfListen: bool(process.env.SELF_LISTEN, c.optionsWa?.selfListen !== false),
-  // GoatBot optionsFca.selfListenEvent: false = bot নিজে ঘটানো event
-  // (নিজের add/remove/reaction) handler-এ ঢুকবে না; default true
+  // GoatBot optionsFca.selfListenEvent: false = events caused by the bot itself
+  // (its own add/remove/reaction) won't enter handlers; default true
   selfListenEvent: bool(process.env.SELF_LISTEN_EVENT, c.optionsWa?.selfListenEvent !== false),
   sessionDir: process.env.SESSION_DIR || "./session",
   dataDir: process.env.DATA_DIR || "./data",

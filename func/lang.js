@@ -1,5 +1,5 @@
 // GoatBot-Pro language system: languages/<code>.lang, key=text, %1 %2 placeholder।
-// config.json-এর "language" field দিয়ে ভাষা বাছা হয়; key না পেলে en-এ fallback।
+// Language chosen via config.json "language" field; falls back to en if key missing.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -21,8 +21,8 @@ export function parseLang(text) {
   return out;
 }
 
-// thread data থেকে আসা code সরাসরি path-এ বসে — traversal আটকাতে শুধু
-// ISO-ধাঁচের code (en, bn, ar, hi, tl, vi, pt-br) গ্রহণ, বাকি সব en fallback
+// Code from thread data goes straight into a path — to prevent traversal, only
+// ISO-style codes (en, bn, ar, hi, tl, vi, pt-br) accepted, everything else en fallback
 export function normalizeLangCode(code) {
   const c = String(code || "").trim().toLowerCase();
   return /^[a-z]{2,3}(-[a-z]{2})?$/.test(c) ? c : null;
@@ -68,7 +68,7 @@ export function getLangFor(code, key, ...args) {
   return text;
 }
 
-// GoatBot getTime("DD/MM/YYYY HH:mm:ss") — error template-এর জন্য
+// GoatBot getTime("DD/MM/YYYY HH:mm:ss") — for error templates
 export function formatTime(date = new Date()) {
   const p = (n) => String(n).padStart(2, "0");
   return `${p(date.getDate())}/${p(date.getMonth() + 1)}/${date.getFullYear()} ${p(date.getHours())}:${p(date.getMinutes())}:${p(date.getSeconds())}`;

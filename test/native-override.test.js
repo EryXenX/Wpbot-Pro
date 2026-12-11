@@ -129,7 +129,7 @@ test("tagall: সবাই mention, 512 cap + note", async () => {
   });
   assert.equal(replies[0].mentions.length, 512);
   assert.match(replies[0].text, /meeting now/);
-  assert.match(replies[0].text, /600 জনের মধ্যে প্রথম 512/);
+  assert.match(replies[0].text, /Mentioned the first 512 of 600/);
 });
 
 test("setavt: quoted ছবি bot-এর নিজের JID-তে বসে; ছবি না থাকলে নির্দেশনা", async () => {
@@ -148,7 +148,7 @@ test("setavt: quoted ছবি bot-এর নিজের JID-তে বসে; 
     msg: msg("/setavt"), reply: async (c) => replies.push(c),
     downloadMedia: async () => Buffer.from("jpg"),
   });
-  assert.match(replies[0], /reply করে/);
+  assert.match(replies[0], /Reply to an image/);
 });
 
 test("groupimage: group JID-তে বসে, bot admin না হলে fail message", async () => {
@@ -166,7 +166,7 @@ test("groupimage: group JID-তে বসে, bot admin না হলে fail me
     msg: imgReplyMsg(), chatJid: "123@g.us", reply: async (c) => replies.push(c),
     downloadMedia: async () => Buffer.from("jpg"),
   });
-  assert.match(replies[0], /bot group admin/);
+  assert.match(replies[0], /bot is a group admin/);
 });
 
 test("groupname: নাম বসে, খালি/লম্বা নাম reject, API fail-এ message", async () => {
@@ -176,10 +176,10 @@ test("groupname: নাম বসে, খালি/লম্বা নাম rej
     chatJid: "123@g.us", args: ["আমাদের", "আড্ডা"], reply });
   assert.deepEqual(calls, [["123@g.us", "আমাদের আড্ডা"]]);
   await groupname.run({ sock: {}, chatJid: "123@g.us", args: [], reply });
-  assert.match(replies[1], /নতুন নাম দাও/);
+  assert.match(replies[1], /Give a new name/);
   await groupname.run({ sock: {}, chatJid: "123@g.us", args: ["x".repeat(101)], reply });
-  assert.match(replies[2], /সর্বোচ্চ 100/);
+  assert.match(replies[2], /at most 100/);
   await groupname.run({ sock: { groupUpdateSubject: async () => { throw new Error("no"); } },
     chatJid: "123@g.us", args: ["নাম"], reply });
-  assert.match(replies[3], /bot group admin/);
+  assert.match(replies[3], /bot is a group admin/);
 });

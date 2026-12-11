@@ -1,6 +1,6 @@
-// GoatBot groupname-এর WhatsApp equivalent: group-এর নাম বদলায়
-// (groupUpdateSubject)। Group admin only (role 1); bot admin না হলে
-// বা নাম বেশি লম্বা হলে WhatsApp reject করে — message-এ জানানো হয়।
+// WhatsApp equivalent of GoatBot groupname: changes the group name
+// (groupUpdateSubject). Group admin only (role 1); if the bot is not admin
+// or the name is too long, WhatsApp rejects it — that is reported in a message.
 
 const MAX_SUBJECT = 100; // WhatsApp group subject limit
 
@@ -9,22 +9,22 @@ export default {
     name: "groupname",
     aliases: ["setgroupname", "gcname"],
     category: "group",
-    description: "Group-এর নাম বদলানো (admin only)",
-    usage: "groupname <নতুন নাম>",
+    description: "Change the group name (admin only)",
+    usage: "groupname <new name>",
     role: 1,
     groupOnly: true,
     nativeOverride: true,
   },
   async run({ sock, chatJid, args, reply }) {
     const name = args.join(" ").trim();
-    if (!name) return reply("❌ নতুন নাম দাও। যেমন: groupname আমাদের আড্ডা");
+    if (!name) return reply("❌ Give a new name. E.g.: groupname Our Hangout");
     if (name.length > MAX_SUBJECT)
-      return reply(`❌ Group-এর নাম সর্বোচ্চ ${MAX_SUBJECT} অক্ষর হতে পারে (তুমি দিয়েছো ${name.length})।`);
+      return reply(`❌ Group name can be at most ${MAX_SUBJECT} characters (you gave ${name.length}).`);
     try {
       await sock.groupUpdateSubject(chatJid, name);
     } catch {
-      return reply("❌ Group-এর নাম বদলানো যায়নি — bot group admin কিনা দেখো।");
+      return reply("❌ Could not change the group name — check whether the bot is a group admin.");
     }
-    return reply(`✅ Group-এর নাম এখন: ${name}`);
+    return reply(`✅ Group name is now: ${name}`);
   },
 };

@@ -4,7 +4,7 @@ export default {
   config: {
     name: "ping",
     category: "general",
-    description: "Bot online আছে কিনা + response time",
+    description: "Whether the bot is online + response time",
     usage: "ping",
     role: 0,
   },

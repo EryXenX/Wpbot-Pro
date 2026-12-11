@@ -1,12 +1,12 @@
 import help from "./help.js";
 
-// Menu = help-এরই সুন্দর version, আলাদা করে list বানানো লাগে না
+// Menu = a nicer version of help, no separate list needed
 export default {
   config: {
     name: "menu",
     aliases: ["commands"],
     category: "general",
-    description: "Bot-এর menu / সব command",
+    description: "Bot menu / all commands",
     usage: "menu",
     role: 0,
   },

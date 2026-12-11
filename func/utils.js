@@ -1,4 +1,4 @@
-// ছোট helper — JID, message text বের করা, link ধরা, command parse।
+// Small helpers — JID, extracting message text, detecting links, parsing commands.
 
 export function jidNumber(jid) {
   return String(jid || "").split("@")[0].split(":")[0].replace(/\D/g, "");
@@ -13,7 +13,7 @@ export function isGroup(jid) {
   return String(jid || "").endsWith("@g.us");
 }
 
-// ephemeral/viewOnce/documentWithCaption wrapper খুলে আসল message
+// Unwraps ephemeral/viewOnce/documentWithCaption wrapper to the real message
 export function unwrapMessage(message) {
   let m = message || {};
   for (let i = 0; i < 5; i++) {
@@ -29,7 +29,7 @@ export function unwrapMessage(message) {
   return m;
 }
 
-// সব ধরনের message থেকে plain text বের করে
+// Extracts plain text from all message types
 export function getText(msg) {
   const m = unwrapMessage(msg?.message);
   return (
@@ -48,9 +48,9 @@ const ATTACHMENT_TYPES = [
   ["stickerMessage", "sticker"],
 ];
 
-// Baileys message object থেকে GoatBot-ধাঁচের attachment list।
-// _wa-তে পুরো raw message থাকে, যাতে getStreamsFromAttachment
-// Baileys downloadMediaMessage দিয়ে media নামাতে পারে (quoted-ও)।
+// GoatBot-style attachment list from a Baileys message object.
+// _wa holds the whole raw message, so getStreamsFromAttachment
+// can download media via Baileys downloadMediaMessage (quoted too).
 export function extractAttachments(message, { id = null, waMessage = null } = {}) {
   const m = unwrapMessage(message);
   const out = [];
@@ -62,7 +62,7 @@ export function extractAttachments(message, { id = null, waMessage = null } = {}
       filename: m[key].fileName || null,
       mimetype: m[key].mimetype || null,
       caption: m[key].caption || null,
-      url: null, // WhatsApp media URL সরাসরি পাওয়া যায় না
+      url: null, // WhatsApp media URL not directly available
       _wa: waMessage,
     });
   }
@@ -73,8 +73,8 @@ export function getSender(msg) {
   return msg?.key?.participant || msg?.key?.remoteJid || "";
 }
 
-// যেকোনো sub-message-এর contextInfo (text/image/video/document/audio/
-// sticker/buttons ইত্যাদি), wrapper খোলার পর
+// contextInfo of any sub-message (text/image/video/document/audio/
+// sticker/buttons etc.), after unwrapping
 function contextInfoOf(msg) {
   const m = unwrapMessage(msg?.message);
   for (const sub of Object.values(m)) {
@@ -126,7 +126,7 @@ export function uptimeText(startedAt = Date.now()) {
 }
 
 // GoatBot-Pro commandNotFound suggestion: Levenshtein + substring bonus,
-// সেরা score-এর +1-এর মধ্যে top 3টা "› {prefix}{cmd}" line
+// Top 3 "› {prefix}{cmd}" lines within +1 of the best score
 export function commandSuggestions(input, allCommands, prefix) {
   const leven = (a, b) => {
     const dp = Array.from({ length: a.length + 1 }, (_, i) =>

@@ -1,6 +1,6 @@
-// GoatBot boxinfo-এর WhatsApp equivalent: Baileys groupMetadata দিয়ে
-// group-এর নাম/description/member/admin তথ্য। nativeOverride —
-// drop-in boxinfo-র বদলে native চলবে (alias boxinfo)।
+// WhatsApp equivalent of GoatBot boxinfo: group name/description/member/admin
+// info via Baileys groupMetadata. nativeOverride —
+// the native one runs instead of the drop-in boxinfo (alias boxinfo).
 
 import { jidNumber } from "../../func/utils.js";
 
@@ -9,7 +9,7 @@ export default {
     name: "groupinfo",
     aliases: ["boxinfo", "gcinfo"],
     category: "group",
-    description: "Group-এর তথ্য: নাম, description, member ও admin list",
+    description: "Group info: name, description, member and admin list",
     usage: "groupinfo",
     role: 0,
     groupOnly: true,
@@ -27,7 +27,7 @@ export default {
     ];
     if (meta.creation)
       lines.push(`› Created : ${new Date(meta.creation * 1000).toISOString().slice(0, 10)}`);
-    if (meta.announce) lines.push("› Mode    : শুধু admin message পাঠাতে পারে");
+    if (meta.announce) lines.push("› Mode    : Only admins can send messages");
     if (meta.desc) lines.push("", `📝 ${String(meta.desc).slice(0, 500)}`);
     if (admins.length)
       lines.push("", "👑 Admins: " + admins.slice(0, 20).map((p) => "@" + jidNumber(p.id)).join(", "));

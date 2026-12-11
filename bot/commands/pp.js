@@ -1,6 +1,6 @@
-// GoatBot pp-এর WhatsApp equivalent: Facebook graph avatar-এর বদলে
-// Baileys profilePictureUrl। Privacy-তে ছবি না পেলে text fallback।
-// nativeOverride: drop-in pp (FB avatar) চলবে না বলে native-টা আগে চলবে।
+// WhatsApp equivalent of GoatBot pp: Baileys profilePictureUrl instead of
+// the Facebook graph avatar. Text fallback if privacy hides the picture.
+// nativeOverride: the native one runs first since drop-in pp (FB avatar) will not work.
 
 import { getMentioned, getQuoted, isGroup, jidNumber, toJid } from "../../func/utils.js";
 
@@ -9,7 +9,7 @@ export default {
     name: "pp",
     aliases: ["profilepic"],
     category: "general",
-    description: "নিজের/mention করা user-এর/ group-এর profile picture",
+    description: "Your / a mentioned user's / the group's profile picture",
     usage: "pp [@user] | pp group",
     role: 0,
     nativeOverride: true,
@@ -17,7 +17,7 @@ export default {
   async run({ sock, msg, chatJid, sender, args, reply }) {
     let target = getMentioned(msg)[0] || getQuoted(msg)?.participant || null;
     if (!target && (args[0] || "").toLowerCase() === "group") {
-      if (!isGroup(chatJid)) return reply("❌ এটা group না — group-এ গিয়ে pp group দাও।");
+      if (!isGroup(chatJid)) return reply("❌ This is not a group — go to a group and use pp group.");
       target = chatJid;
     }
     if (!target && args[0]) target = toJid(args[0]);
@@ -29,12 +29,12 @@ export default {
     } catch {}
     if (!url)
       return reply({
-        text: `ℹ️ ${label}-এর profile picture পাওয়া যায়নি (privacy setting বা ছবি নাই)।`,
+        text: `ℹ️ Could not get ${label}'s profile picture (privacy settings or no picture).`,
         mentions: isGroup(target) ? [] : [target],
       });
     return reply({
       image: { url },
-      caption: `🖼️ ${label}-এর profile picture`,
+      caption: `🖼️ ${label}'s profile picture`,
       mentions: isGroup(target) ? [] : [target],
     });
   },

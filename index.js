@@ -1,6 +1,6 @@
-// WhatsApp Bot — GoatBot-Pro-এর সব system WhatsApp equivalent সহ (Baileys)।
-// চালানো: npm start → QR scan বা pairing code (config.json / env)।
-// ⚠️ Unofficial bot: anti-ban layer আছে, তবু 100% ban-free guarantee সম্ভব না।
+// WhatsApp Bot — all GoatBot-Pro systems with WhatsApp equivalents (Baileys).
+// Run: npm start → QR scan or pairing code (config.json / env).
+// ⚠️ Unofficial bot: anti-ban layer exists, still no 100% ban-free guarantee possible.
 
 import makeWASocket, {
   useMultiFileAuthState,
@@ -32,15 +32,15 @@ const logger = createLogger(config.logLevel);
 const startedAt = Date.now();
 let reconnectTries = 0;
 let consecutive440 = 0;
-let cachedWaVersion; // প্রতি reconnect-এ latest version fetch না (docs: not recommended)
+let cachedWaVersion; // don't fetch latest version on every reconnect (docs: not recommended)
 const groupCache = new GroupMetadataCache();
 const messageCache = new MessageCache();
 const msgRetryCounterCache = new TtlCache({ ttlMs: 3600000, max: 2000 });
-let restartListenPending = false; // পরিকল্পিত restartListen — reconnect budget খাবে না
+let restartListenPending = false; // planned restartListen — won't consume reconnect budget
 let dashboardStarted = false;
 let timersStarted = false;
 
-// session প্রথম কবে তৈরি — warmup mode-এর হিসাব
+// When the session was first created — for warmup mode calculation
 function accountCreatedAt() {
   try {
     return fs.statSync(path.join(config.sessionDir, "creds.json")).birthtimeMs || null;
@@ -71,7 +71,7 @@ async function notifyListenError(text) {
   }
 }
 
-// autoRestart (ms বা cron "m h * * *"), keepAlive, autoUptime — GoatBot config অনুযায়ী
+// autoRestart (ms or cron "m h * * *"), keepAlive, autoUptime — per GoatBot config
 function startTimers() {
   if (timersStarted) return;
   timersStarted = true;
@@ -108,7 +108,7 @@ function startTimers() {
   if (config.autoUptime?.enable && uptimeUrl) {
     setInterval(() => ping(uptimeUrl), (config.autoUptime.timeInterval || 180) * 1000).unref?.();
   }
-  // backup: প্রতিদিন data/backup-<date>.json (db + goatbot-data)
+  // backup: daily data/backup-<date>.json (db + goatbot-data)
   const doBackup = () => {
     try {
       fs.mkdirSync(config.dataDir, { recursive: true });
@@ -124,7 +124,7 @@ function startTimers() {
 }
 
 export async function start() {
-  // .bot.pid lock: একই session-এ double-instance আটকায় (GoatBot supervisor-এর equivalent অংশ)
+  // .bot.pid lock: prevents double-instance on same session (equivalent part of GoatBot supervisor)
   if (!start._locked) {
     start._locked = true;
     try {
@@ -185,10 +185,10 @@ export async function start() {
     const tryPair = async (n = 0) => {
       try {
         const code = await sock.requestPairingCode(config.pairingNumber);
-        console.log(`\n🔑 Pairing code: ${code}\nWhatsApp > Linked devices > Link with phone number-এ এই code দাও।\n`);
+        console.log(`\n🔑 Pairing code: ${code}\nEnter this code in WhatsApp > Linked devices > Link with phone number.\n`);
       } catch (err) {
         logger.error({ err: String(err) }, "pairing code failed");
-        if (n < 2) setTimeout(() => tryPair(n + 1), 30000); // pairing code বারবার চাওয়া = spam signal
+        if (n < 2) setTimeout(() => tryPair(n + 1), 30000); // requesting pairing codes repeatedly = spam signal
       }
     };
     setTimeout(() => tryPair(), 3000);
@@ -197,7 +197,7 @@ export async function start() {
   goat.setSock(sock);
   sock.ev.on("creds.update", saveCreds);
 
-  // restartListen: নির্দিষ্ট সময় পরপর connection restart (default off)
+  // restartListen: restart connection at intervals (default off)
   if (config.restartListen?.enable) {
     setTimeout(() => {
       if (config.restartListen.logNoti) logger.info("restartListen: connection restart");
@@ -209,7 +209,7 @@ export async function start() {
   sock.ev.on("connection.update", (update) => {
     const { connection, lastDisconnect, qr } = update;
     if (qr && !config.pairingNumber) {
-      console.log("\n📱 WhatsApp দিয়ে এই QR scan করো (Linked devices):\n");
+      console.log("\n📱 Scan this QR with WhatsApp (Linked devices):\n");
       qrcode.generate(qr, { small: true });
     }
     if (connection === "open") {
@@ -218,12 +218,12 @@ export async function start() {
       if (!config.optionsWa?.updatePresence)
         sock.sendPresenceUpdate?.("unavailable").catch(() => {});
       if (antiban.inQuietPeriod())
-        console.log(`⏳ নতুন pairing quiet period: আরো ${Math.ceil(antiban.quietRemainingMs() / 60000)} min কোনো reply যাবে না (anti-ban, config antiBan.newPairingQuietMinutes)`);
-      console.log(`✅ ${getLang("login.online", config.botName, config.prefix)} — ${config.prefix}menu লিখে test করো।`);
+        console.log(`⏳ New pairing quiet period: no replies for another ${Math.ceil(antiban.quietRemainingMs() / 60000)} min (anti-ban, config antiBan.newPairingQuietMinutes)`);
+      console.log(`✅ ${getLang("login.online", config.botName, config.prefix)} — type ${config.prefix}menu to test.`);
       if (config.applyNickNameToProfile && config.nickNameBot) {
         sock.updateProfileName(config.nickNameBot).catch(() => {});
       }
-      // database.autoSyncWhenStart: process-এ একবারই (reconnect-এ আবার না)
+      // database.autoSyncWhenStart: only once per process (not again on reconnect)
       if (!start._threadSynced) {
         start._threadSynced = true;
         syncThreadsOnStart({ sock, goat, config, logger }).catch((err) =>
@@ -235,15 +235,15 @@ export async function start() {
       logger.warn({ status }, "connection closed");
       if (status === 440) consecutive440++; else consecutive440 = 0;
       const verdict = classifyDisconnect(status, consecutive440);
-      // 401/402/403/406 logout/ban, বারবার 440 — reconnect করলে ban পাকা হয়
+      // 401/402/403/406 logout/ban, repeated 440 — reconnecting makes the ban permanent
       if (status === DisconnectReason.loggedOut || verdict.action === "stop") {
         console.log(`❌ ${getLang("login.loggedOut", status)}`);
         notifyListenError(`WhatsApp bot logged out/banned (status ${status})`);
-        process.exit(EXIT_FATAL); // supervisor/host restart করবে না — ban পাকা হবে
+        process.exit(EXIT_FATAL); // supervisor/host won't restart — ban would become permanent
       }
-      // autoRestartWhenListenError: in-process reconnect-এর বদলে পুরো process
-      // restart (supervisor বা host ON_FAILURE দিয়ে)। autoReconnect on থাকলে
-      // আগে সেটাই চেষ্টা হয়; limit শেষ হলে তখন process restart।
+      // autoRestartWhenListenError: instead of in-process reconnect, restart the whole process
+      // (via supervisor or host ON_FAILURE). If autoReconnect is on,
+      // that's tried first; process restart only when its limit is exhausted.
       const listenRestart = () => {
         notifyListenError("WhatsApp bot listen error — process restart");
         process.exit(config.autoRestartWhenListenError ? EXIT_LISTEN_RESTART : EXIT_FATAL);
@@ -254,17 +254,17 @@ export async function start() {
       }
       const max = config.optionsWa?.reconnectMaxRetries ?? 10;
       if (!restartListenPending && reconnectTries >= max) {
-        console.log("❌ Reconnect limit শেষ।");
+        console.log("❌ Reconnect limit reached.");
         listenRestart();
       }
       let delay;
       if (restartListenPending) {
-        // পরিকল্পিত restart: delayAfterStopListening পর, budget না খেয়ে
+        // planned restart: after delayAfterStopListening, without consuming budget
         restartListenPending = false;
         delay = config.restartListen?.delayAfterStopListening ?? 2000;
       } else {
         reconnectTries++;
-        // exponential backoff + jitter: 5s, 10s, 20s... সর্বোচ্চ 5min
+        // exponential backoff + jitter: 5s, 10s, 20s... max 5min
         const base = config.optionsWa?.reconnectBaseDelayMs || 5000;
         delay = Math.max(verdict.minDelayMs || 0, Math.min(base * 2 ** (reconnectTries - 1), 300000)) + Math.floor(Math.random() * 2000);
       }
@@ -308,7 +308,7 @@ export async function start() {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   start().catch((err) => {
-    console.error("Bot start হয়নি:", err);
+    console.error("Bot failed to start:", err);
     process.exit(1);
   });
 }

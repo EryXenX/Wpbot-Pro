@@ -1,4 +1,4 @@
-// GoatBot-Pro-র logger/ ফোল্ডারের WhatsApp সংস্করণ — pino দিয়ে structured log।
+// WhatsApp version of GoatBot-Pro's logger/ folder — structured logging with pino.
 import pino from "pino";
 
 export function createLogger(level = "info") {

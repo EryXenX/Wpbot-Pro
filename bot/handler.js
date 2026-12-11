@@ -1,8 +1,8 @@
-// Message এলে এখানে আসে — GoatBot-Pro handler flow-এর WhatsApp সংস্করণ:
+// Incoming messages land here — WhatsApp version of the GoatBot-Pro handler flow:
 // antiInbox / whiteList / adminOnly gate, anti-link, GoatBot compat layer,
-// তারপর native prefix command (role, countDown, aliases, commandBanned)।
-// সব reply anti-ban layer দিয়ে যায় (typing + random delay + rate limit)।
-// Role: 0 = সবাই, 1 = group admin, 2 = bot owner (adminBot)।
+// then native prefix commands (role, countDown, aliases, commandBanned).
+// All replies go through the anti-ban layer (typing + random delay + rate limit).
+// Role: 0 = everyone, 1 = group admin, 2 = bot owner (adminBot).
 
 import { config, isOwner } from "../config.js";
 import { getText, getSender, isGroup, parseCommand, hasLink, jidNumber, commandSuggestions } from "../func/utils.js";
@@ -10,10 +10,10 @@ import { getLang, getLangFor, formatTime } from "../func/lang.js";
 import { shouldLog } from "../func/goat-utils.js";
 import { makeWelcomeCard, fetchAvatarBuffer } from "../func/welcome-card.js";
 
-// GoatBot countDown: commandName -> sender -> last run ts (সফল run-এর পর বসে)
+// GoatBot countDown: commandName -> sender -> last run ts (set after a successful run)
 const countDowns = new Map();
 
-// selfListenEvent gate: event-এর author/reactor bot নিজে কিনা
+// selfListenEvent gate: whether the event author/reactor is the bot itself
 function isSelfActor(sock, jid) {
   const bot = jidNumber(sock?.user?.id || "");
   return !!bot && !!jid && jidNumber(jid) === bot;
@@ -36,8 +36,8 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
   const sender = getSender(msg);
   const text = getText(msg);
   const owner = isOwner(sender) || !!msg.key.fromMe;
-  // selfListen: নিজের নম্বর থেকে পাঠানো command চলবে কিনা (config optionsWa.selfListen)
-  // বন্ধ থাকলেও bot-এর নিজের reply যেন loop না করে — fromMe শুধু prefix command-এ ঢোকে
+  // selfListen: whether commands sent from own number run (config optionsWa.selfListen)
+  // Even when off, the bot's own replies must not loop — fromMe only enters prefix commands
   if (msg.key.fromMe && (!config.selfListen || (!parseCommand(text, config.prefix) && text.trim() !== config.prefix))) return;
   const group = isGroup(chatJid);
   // GoatBot per-thread: prefix (threadData.data.prefix), lang, hideNotiMessage, setRole, aliases
@@ -49,7 +49,7 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
     ? threadRec.settings.hideNotiMessage : (config.hideNotiMessage || {});
   const L = (key, ...a) => getLangFor(langCode, key, ...a);
   antiban?.noteIncoming(chatJid);
-  // GoatBot autoseen/markAsRead: reply-এর আগে read receipt (fire-and-forget)
+  // GoatBot autoseen/markAsRead: read receipt before reply (fire-and-forget)
   if ((config.autoseen?.enable === true || config.optionsWa?.autoMarkRead === true) && !msg.key.fromMe && sock.readMessages)
     sock.readMessages([msg.key]).catch(() => {});
   if (shouldLog(config.logEvents, "message"))
@@ -62,15 +62,15 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
     return antiban.send({ sock, chatJid, text: payload.text || payload.caption || "", isReply: true }, sendFn);
   };
 
-  // ---- GoatBot gate-গুলো: antiInbox / whiteList / adminOnly
+  // ---- GoatBot gates: antiInbox / whiteList / adminOnly
   if (!owner) {
     if (config.antiInbox && !group) return;
     if (config.whiteListMode.enable && !config.whiteListMode.whiteListIds.includes(jidNumber(sender))) return;
     if (config.whiteListModeThread.enable && !config.whiteListModeThread.whiteListThreadIds.includes(chatJid)) return;
   }
 
-  // command attempt কিনা (prefix / prefix-only / noPrefix admin) — GoatBot onStart order:
-  // banned/adminOnly/onlyAdminBox check সবার আগে, তারপর prefixOnly/notFound
+  // Whether it's a command attempt (prefix / prefix-only / noPrefix admin) — GoatBot onStart order:
+  // banned/adminOnly/onlyAdminBox checks first, then prefixOnly/notFound
   let parsed = parseCommand(text, prefix);
   const prefixOnly = text.trim() === prefix;
   if (!parsed && config.noPrefix?.enable && owner && text && !prefixOnly) {
@@ -112,13 +112,13 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
       }
     }
   }
-  // ---- শুধু prefix দিলে GoatBot-Pro alive reply (hideNoti.commandNotFound হলে চুপ)
+  // ---- Prefix only: GoatBot-Pro alive reply (silent if hideNoti.commandNotFound)
   if (prefixOnly) {
     if (!hideNoti.commandNotFound) return reply(L("handlerEvents.prefixOnly", prefix));
     return;
   }
 
-  // ---- Anti-link: group-এ on থাকলে, admin/owner ছাড়া কেউ link দিলে delete + warn
+  // ---- Anti-link: if on in group, anyone except admin/owner posting a link gets delete + warn
   if (group && text && hasLink(text) && store.group(chatJid).antilink && !owner) {
     try {
       const { admins } = await groupAdmins(sock, chatJid);
@@ -128,13 +128,13 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
         return;
       }
     } catch (err) {
-      logger?.warn({ err: String(err) }, "anti-link failed (bot admin না?)");
+      logger?.warn({ err: String(err) }, "anti-link failed (bot not admin?)");
     }
   }
 
-  // nativeOverride command (pp/uid/tid/boxinfo/out-এর মতো FB-broken
-  // drop-in-এর WhatsApp equivalent): native-টাই চলবে, goat dispatch বাদ।
-  // তবে handlerCheckData-র user/thread record তৈরি বাদ যাবে না।
+  // nativeOverride commands (WhatsApp equivalents of FB-broken drop-ins
+  // like pp/uid/tid/boxinfo/out): the native one runs, goat dispatch skipped.
+  // But handlerCheckData user/thread record creation is not skipped.
   const nativeOverride = parsed ? commands.get(parsed.name)?.config?.nativeOverride : false;
   if (nativeOverride && goat) {
     if (!goat.store?.data?.users?.[jidNumber(sender)])
@@ -143,7 +143,7 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
       await goat.threadsData?.create(chatJid).catch(() => {});
   }
 
-  // GoatBot-Pro compatibility: scripts/cmds-এর ফাইল আগে চলবে
+  // GoatBot-Pro compatibility: scripts/cmds files run first
   if (goat && !nativeOverride) {
     try {
       if (await goat.handleMessage(msg)) return;
@@ -167,15 +167,15 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
   // configCommands.json commandBanned
   if (config.configCommands?.commandBanned?.[cmd.config.name]) return;
 
-  // anti-ban: rate limit + humanizer cooldown (owner বাদ)
+  // anti-ban: rate limit + humanizer cooldown (owner exempt)
   if (antiban) {
     const gate = antiban.checkCommand({ sender, chatJid, commandName: cmd.config.name, isOwner: owner });
     if (!gate.ok) {
       logger?.info?.({ reason: gate.reason, cmd: cmd.config.name }, "anti-ban gate");
-      return; // চুপ করে drop — reply দিলেই আরো message বাড়ে
+      return; // drop silently — replying only brings more messages
     }
   }
-  // GoatBot countDown (default 1s): reply সহ, timestamp সফল run-এর পর
+  // GoatBot countDown (default 1s): with reply, timestamp after successful run
   const countDownSec = cmd.config.countDown ?? 1;
   if (countDownSec > 0 && !owner) {
     const key = `${cmd.config.name}:${jidNumber(sender)}`;
@@ -186,7 +186,7 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
 
   try {
     if (cmd.config.groupOnly && !group) {
-      return reply("❌ এই command শুধু group-এ চলবে।");
+      return reply("❌ This command only works in groups.");
     }
     const role = (group ? threadRec?.data?.setRole?.[cmd.config.name] : undefined) ?? cmd.config.role ?? 0;
     if (role === 2 && !owner) {
@@ -230,13 +230,13 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
 }
 
 // Group join/leave — GoatBot-Pro scripts/events default behavior:
-// welcome (custom text placeholder সহ), antileave, checkwarn, logsbot,
+// welcome (with custom text placeholders), antileave, checkwarn, logsbot,
 // autoUpdateInfoThread (DB sync), goodbye (native)
 export async function handleGroupParticipants({ sock, update, store, logger, goat, antiban }) {
   const { id: groupJid, participants, action, author } = update;
-  // selfListenEvent=false: bot নিজে add/remove করলে (checkwarn kick,
-  // antileave re-add) সেই event আবার handler-এ ঢুকবে না — loop/দ্বিগুণ
-  // welcome-goodbye ঠেকায়। অন্য কেউ bot-কে add করলে author অন্য, চলবে।
+  // selfListenEvent=false: if the bot itself adds/removes (checkwarn kick,
+  // antileave re-add) that event won't re-enter the handler — prevents loop/double
+  // welcome-goodbye. If someone else adds the bot, author differs, it runs.
   if (config.selfListenEvent === false && isSelfActor(sock, author)) return;
   if (shouldLog(config.logEvents, "event"))
     logger?.info?.({ groupJid, action, participants }, "group-participants");
@@ -260,7 +260,7 @@ export async function handleGroupParticipants({ sock, update, store, logger, goa
   };
   for (const jid of participants || []) {
     const num = jidNumber(jid);
-    // logsbot: bot নিজে add/kick হলে adminBot-দের DM log
+    // logsbot: if the bot itself is added/kicked, DM log to adminBots
     if (config.events?.logsbot !== false && botNumber && num === botNumber && (action === "add" || action === "remove")) {
       for (const admin of config.adminBot || []) {
         await send(`${admin}@s.whatsapp.net`, { text:
@@ -271,7 +271,7 @@ export async function handleGroupParticipants({ sock, update, store, logger, goa
       continue;
     }
     if (action === "add") {
-      // checkwarn: 3+ warn থাকলে kick
+      // checkwarn: kick if 3+ warns
       const warns = threadRec?.data?.warns?.[num] ?? threadRec?.data?.warn?.[num] ?? 0;
       const warnCount = Array.isArray(warns) ? warns.length : Number(warns) || 0;
       if (config.events?.checkwarn !== false && warnCount >= 3) {
@@ -288,9 +288,9 @@ export async function handleGroupParticipants({ sock, update, store, logger, goa
             .replaceAll("{threadName}", groupName)
             .replaceAll("{memberCount}", String(meta?.participants?.length || ""))
             .replaceAll("{inviterName}", jidNumber(author || ""))
-        : `👋 ${getLang("welcome.message", num, groupName)}\nসব command দেখতে লিখো: ${config.prefix}menu`;
-      // welcome canvas card (events.welcomeCard.enable) — avatar privacy-তে
-      // না পেলে initials, card বানাতে fail হলে plain text fallback
+        : `👋 ${getLang("welcome.message", num, groupName)}\nTo see all commands, type: ${config.prefix}menu`;
+      // welcome canvas card (events.welcomeCard.enable) — if avatar unavailable due to privacy,
+      // initials; if card creation fails, plain text fallback
       let sent = false;
       if (config.events?.welcomeCard?.enable) {
         try {
@@ -307,10 +307,10 @@ export async function handleGroupParticipants({ sock, update, store, logger, goa
       }
       if (!sent) await send(groupJid, { text, mentions: [jid] }).catch(() => {});
     } else if (action === "remove") {
-      // antileave: নিজে leave করলে (author == leaver) আবার add
+      // antileave: if they left themselves (author == leaver), add back
       if (config.events?.antileave !== false && author && jidNumber(author) === num) {
         if (antiban?.checkGroupOp?.().ok !== false) await sock.groupParticipantsUpdate?.(groupJid, [jid], "add").catch(() => {});
-        await send(groupJid, { text: `😏 @${num}, পালানো যাবে না — আবার add করে দিলাম!`, mentions: [jid] }).catch(() => {});
+        await send(groupJid, { text: `😏 @${num}, no escaping — added you back!`, mentions: [jid] }).catch(() => {});
         continue;
       }
       if (!store.group(groupJid).welcome) continue;
@@ -319,9 +319,9 @@ export async function handleGroupParticipants({ sock, update, store, logger, goa
   }
 }
 
-// reactUnsend: নির্দিষ্ট emoji react দিলে ওই message delete (GoatBot config.reactUnsend)
+// reactUnsend: reacting with a specific emoji deletes that message (GoatBot config.reactUnsend)
 export async function handleReaction({ sock, reaction, goat, logger }) {
-  // selfListenEvent=false: নিজের reaction onReaction/reactUnsend চালাবে না
+  // selfListenEvent=false: own reactions won't run onReaction/reactUnsend
   if (config.selfListenEvent === false &&
       (reaction?.key?.fromMe || isSelfActor(sock, reaction?.key?.participant))) return;
   if (shouldLog(config.logEvents, "message_reaction"))
@@ -338,11 +338,11 @@ export async function handleReaction({ sock, reaction, goat, logger }) {
   const targetKey = reaction.reaction.key;
   if (!targetKey) return;
   await sock.sendMessage(key.remoteJid, { delete: targetKey }).catch((err) =>
-    logger?.warn({ err: String(err) }, "reactUnsend failed (bot admin না?)"));
+    logger?.warn({ err: String(err) }, "reactUnsend failed (bot not admin?)"));
 }
 
 // groups.update -> GoatBot onEvent (log:thread-name / log:thread-image / log:thread-admins equivalent)
-// Baileys groups.update-এ author থাকে না, তাই selfListenEvent এখানে gate করা যায় না
+// Baileys groups.update has no author, so selfListenEvent can't be gated here
 export async function handleGroupUpdate({ sock, updates, goat, logger }) {
   for (const u of updates || []) {
     const logMessageType = u.subject != null ? "log:thread-name"

@@ -1,8 +1,8 @@
-// Welcome canvas card — GoatBot-Pro scripts/events welcome-এর canvas
-// ছবির WhatsApp equivalent, নিজে লেখা (sharp SVG render, কোনো upstream
-// code/asset copy না)। Avatar না পেলে (privacy) initials circle বসে।
-// Handler config `events.welcomeCard.enable` on থাকলেই ডাকে; যেকোনো
-// error-এ handler plain-text welcome-এ fallback করে।
+// Welcome canvas card — WhatsApp equivalent of GoatBot-Pro scripts/events welcome canvas
+// image, self-written (sharp SVG render, no upstream
+// code/asset copied). If avatar unavailable (privacy), initials circle is used.
+// Handler calls it only if config `events.welcomeCard.enable` is on; on any
+// error the handler falls back to plain-text welcome.
 
 import sharp from "sharp";
 
@@ -20,7 +20,7 @@ export function truncate(value, max) {
 function initials(name) {
   const clean = String(name ?? "").replace(/[^\p{L}\p{N} ]/gu, " ").trim();
   if (!clean) return "?";
-  // নম্বর হলে শেষ ২ digit, নাম হলে প্রথম অক্ষরগুলো
+  // for numbers, last 2 digits; for names, first letters
   if (/^\d+$/.test(clean.replaceAll(" ", ""))) return clean.replaceAll(" ", "").slice(-2);
   return clean.split(/\s+/).slice(0, 2).map((w) => [...w][0]).join("").toUpperCase();
 }
@@ -52,7 +52,7 @@ export async function makeWelcomeCard({ userName, groupName, memberCount, avatar
   let avatar = null;
   if (avatarBuffer?.length) {
     try {
-      // circular mask সহ 184x184 avatar; নষ্ট/অচেনা format হলে initials-এ fallback
+      // 184x184 avatar with circular mask; corrupt/unknown format falls back to initials
       const mask = Buffer.from(
         `<svg xmlns="http://www.w3.org/2000/svg" width="184" height="184"><circle cx="92" cy="92" r="92" fill="#fff"/></svg>`);
       avatar = await sharp(avatarBuffer)
@@ -68,8 +68,8 @@ export async function makeWelcomeCard({ userName, groupName, memberCount, avatar
   return base.png().toBuffer();
 }
 
-// Profile picture URL -> buffer, size/timeout cap সহ। যেকোনো fail-এ null
-// (privacy-তে WhatsApp URL দেয় না — তখন initials card যাবে)।
+// Profile picture URL -> buffer, with size/timeout cap. Null on any fail
+// (WhatsApp gives no URL under privacy — then initials card goes).
 export async function fetchAvatarBuffer(sock, jid, { timeoutMs = 3000, maxBytes = 2_000_000, fetchFn = fetch } = {}) {
   try {
     if (!sock?.profilePictureUrl) return null;

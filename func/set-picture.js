@@ -1,6 +1,6 @@
-// setavt/groupimage-এর shared অংশ: command message-এর নিজের ছবি
-// (caption-এ command) বা reply করা ছবি download করে profile/group
-// picture বসায়। download inject করা যায় (test-এর জন্য), default Baileys।
+// Shared part of setavt/groupimage: downloads the command message's own image
+// (command in caption) or the replied-to image and sets it as profile/group
+// picture. Download injectable (for tests), default Baileys.
 
 import { downloadMediaMessage } from "@whiskeysockets/baileys";
 import { getQuoted, unwrapMessage } from "./utils.js";
@@ -16,7 +16,7 @@ export function imageMessageOf(msg) {
 
 export async function applyPicture({ sock, msg, targetJid, reply, download, okText, failText }) {
   const target = imageMessageOf(msg);
-  if (!target) return reply("❌ একটা ছবিকে reply করে, অথবা ছবির caption-এ command লিখে পাঠাও।");
+  if (!target) return reply("❌ Reply to an image, or send the command in an image caption.");
   try {
     const buffer = await (download || downloadMediaMessage)(target, "buffer", {});
     if (!buffer?.length) throw new Error("empty download");

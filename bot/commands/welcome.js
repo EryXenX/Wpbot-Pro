@@ -11,9 +11,9 @@ export default {
     const arg = (args[0] || "").toLowerCase();
     if (arg !== "on" && arg !== "off") {
       const current = store.group(chatJid).welcome ? "ON ✅" : "OFF ❌";
-      return reply(`👋 Welcome এখন: ${current}\nবদলাতে: welcome on / welcome off`);
+      return reply(`👋 Welcome is now: ${current}\nTo change: welcome on / welcome off`);
     }
     store.setGroup(chatJid, "welcome", arg === "on");
-    return reply(arg === "on" ? "✅ Welcome ON।" : "❌ Welcome OFF।");
+    return reply(arg === "on" ? "✅ Welcome ON." : "❌ Welcome OFF.");
   },
 };

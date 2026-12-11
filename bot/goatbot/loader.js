@@ -1,17 +1,17 @@
-// GoatBot-Pro command/event ফাইল CommonJS (module.exports) — কোনো change
-// ছাড়া load করার জন্য CJS wrapper-এ চালানো হয়। এই project ESM হলেও
-// scripts/cmds আর scripts/events-এর .js ফাইল হুবহু GoatBot-এর মতোই থাকবে।
-// .eg.js ফাইল GoatBot-এর মতোই skip হয়।
+// GoatBot-Pro command/event files are CommonJS (module.exports) — run in a CJS wrapper
+// to load them without any change. Even though this project is ESM,
+// scripts/cmds and scripts/events .js files stay exactly like GoatBot's.
+// .eg.js files are skipped, like GoatBot.
 
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { Readable } from "node:stream";
 
-// GoatBot-এ থাকা package যেগুলো এখানে নাই — load fail হলে কারণসহ report হবে
+// Packages present in GoatBot but not here — load failures reported with reason
 const SHIMS = {
   "fs-extra": () => import("fs-extra").then((m) => m.default),
-  // node-canvas native build ভারী — @napi-rs/canvas (prebuilt) দিয়ে একই API
+  // node-canvas native build is heavy — same API via @napi-rs/canvas (prebuilt)
   canvas: async () => {
     const napi = await import("@napi-rs/canvas");
     return {
@@ -30,8 +30,8 @@ const SHIMS = {
   },
 };
 
-// Binary asset (font/image) repo-তে .b64 হিসেবে থাকে (snapshot push text-only);
-// load-এর আগে আসল file না থাকলে decode করে বসিয়ে দেয়।
+// Binary assets (font/image) live in repo as .b64 (snapshot push is text-only);
+// before load, if the real file is missing, decode and place it.
 export function decodeB64Assets(dir) {
   if (!fs.existsSync(dir)) return;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -62,8 +62,8 @@ export async function loadGoatFile(file) {
     } catch (err) {
       if (err.code === "MODULE_NOT_FOUND") {
         throw new Error(
-          `require("${name}") — এই package WhatsApp bot-এ install করা নাই। ` +
-            `npm install ${name} করলে চলতে পারে (canvas হলে native build লাগে)।`
+          `require("${name}") — this package is not installed in the WhatsApp bot. ` +
+            `Running npm install ${name} may make it work (canvas needs a native build).`
         );
       }
       throw err;
@@ -78,8 +78,8 @@ export async function loadGoatFile(file) {
   return module.exports;
 }
 
-// একটা ফোল্ডারের সব GoatBot ফাইল load করে। একটা fail হলে বাকিগুলো চলবে,
-// fail-এর list ফেরত আসবে (চুপচাপ বাদ না)।
+// Loads all GoatBot files in a folder. If one fails, the rest still run,
+// and the fail list is returned (not silently skipped).
 export async function loadGoatDir(dir, { ignore } = {}) {
   const ignoreSet = ignore instanceof Set ? ignore : new Set();
   decodeB64Assets(dir);
@@ -93,7 +93,7 @@ export async function loadGoatDir(dir, { ignore } = {}) {
     try {
       const mod = await loadGoatFile(full);
       if (!mod?.config?.name) {
-        errors.push({ file, error: "config.name নাই" });
+        errors.push({ file, error: "config.name missing" });
         continue;
       }
       loaded.push({ file, mod });

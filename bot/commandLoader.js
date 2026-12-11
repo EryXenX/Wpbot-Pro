@@ -1,5 +1,5 @@
-// bot/commands/ ফোল্ডারের প্রতিটা .js ফাইল auto-load হয় — GoatBot-এর cmds-এর মতো।
-// নতুন command যোগ করতে ওই ফোল্ডারে একটা ফাইল রাখলেই হবে, এখানে edit লাগবে না।
+// Every .js file in the bot/commands/ folder auto-loads — like GoatBot's cmds.
+// To add a new command, just put a file in that folder; no edit needed here.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -13,7 +13,7 @@ export async function loadCommands(dir = commandsDir) {
     const mod = await import(pathToFileURL(path.join(dir, file)).href);
     const cmd = mod.default;
     if (!cmd?.config?.name || typeof cmd.run !== "function") {
-      console.warn(`[commands] ${file} skip — config.name / run() নাই`);
+      console.warn(`[commands] ${file} skipped — no config.name / run()`);
       continue;
     }
     commands.set(cmd.config.name.toLowerCase(), cmd);
@@ -24,7 +24,7 @@ export async function loadCommands(dir = commandsDir) {
   return commands;
 }
 
-// help/menu-এর জন্য category অনুযায়ী সাজানো list (alias বাদে আসল নামগুলো)
+// List sorted by category for help/menu (real names, aliases excluded)
 export function listByCategory(commands) {
   const seen = new Set();
   const byCategory = new Map();

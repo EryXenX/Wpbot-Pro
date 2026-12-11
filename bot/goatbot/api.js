@@ -1,6 +1,6 @@
-// GoatBot-Pro-এর Facebook `api` + `message` object-এর WhatsApp shim।
-// যেটা WhatsApp-এ সত্যিই করা যায় সেটা Baileys দিয়ে হয়; Facebook-only
-// জিনিস (getAppState, changeThreadColor...) স্পষ্ট error দেয় — চুপচাপ fake না।
+// WhatsApp shim for GoatBot-Pro's Facebook `api` + `message` objects.
+// What WhatsApp can really do is done via Baileys; Facebook-only
+// things (getAppState, changeThreadColor...) give a clear error — no silent faking.
 
 import fs from "node:fs";
 import { jidNumber, toJid, isGroup } from "../../func/utils.js";
@@ -11,8 +11,8 @@ export const FB_ONLY = new Set([
   "setOptions", "getThreadHistory",
 ]);
 
-// threadID -> WhatsApp JID। Group threadID আমরা JID হিসেবেই রাখি;
-// user threadID হলে সেটা নম্বর, JID বানিয়ে নিই।
+// threadID -> WhatsApp JID. Group threadIDs are kept as JIDs;
+// for user threadIDs it's the number, we build the JID.
 export function threadToJid(threadID) {
   const t = String(threadID || "");
   if (t.includes("@")) return t;
@@ -53,7 +53,7 @@ async function attachmentBuffer(att) {
     const res = await fetch(att.url);
     return Buffer.from(await res.arrayBuffer());
   }
-  throw new Error("attachment বোঝা যায়নি (stream/buffer/path/url লাগবে)");
+  throw new Error("attachment not understood (stream/buffer/path/url required)");
 }
 
 // GoatBot body (string | {body, attachment, mentions, sticker, url}) -> Baileys content
@@ -69,7 +69,7 @@ export async function toWaContent(body) {
     return { sticker: await attachmentBuffer(body.sticker), mentions };
   }
   if (!atts.length) return { text, mentions };
-  // একাধিক attachment: প্রথমটা caption সহ, বাকিগুলো আলাদা message হিসেবে caller পাঠায়
+  // multiple attachments: first with caption, the rest sent by caller as separate messages
   const buf = await attachmentBuffer(atts[0]);
   const kind = mediaKind(atts[0]);
   const content = { [kind]: buf, mentions };
@@ -82,11 +82,11 @@ export async function toWaContent(body) {
 
 export function makeApi(ctx) {
   // ctx: { sock(), keyStore, nameOf(id), botNumber(), antiban?, groupCache?, messageCache? }
-  // ⚠️ GoatBot command-এর send-ও anti-ban queue/delay/guard দিয়ে যায় —
-  // আগে এগুলো সরাসরি sock.sendMessage ছিল (162 command-ই bypass!)।
+  // ⚠️ GoatBot command sends also go through anti-ban queue/delay/guard —
+  // before, these were direct sock.sendMessage (all 162 commands bypassed!)
   const sock = () => {
     const s = ctx.sock();
-    if (!s) throw new Error("WhatsApp socket এখনো connect হয়নি");
+    if (!s) throw new Error("WhatsApp socket not connected yet");
     return s;
   };
 
@@ -113,7 +113,7 @@ export function makeApi(ctx) {
       const r = await ctx.antiban.send(
         { sock: sock(), chatJid: jid, text: c.text || c.caption || "", isReply: !!quotedKey },
         () => rawSend(c, opts));
-      if (!r.sent) throw new Error(`anti-ban guard: ${r.reason} — message পাঠানো হয়নি`);
+      if (!r.sent) throw new Error(`anti-ban guard: ${r.reason} — message not sent`);
       return r.result;
     };
     const sent = await guarded(content, quotedKey ? { quoted: { key: quotedKey } } : {});
@@ -129,7 +129,7 @@ export function makeApi(ctx) {
     return info;
   }
 
-  const picCache = new Map(); // jid -> {url, ts} profilePictureUrl বারবার fetch না
+  const picCache = new Map(); // jid -> {url, ts} don't fetch profilePictureUrl repeatedly
   async function picUrl(jid) {
     const hit = picCache.get(jid);
     if (hit && Date.now() - hit.ts < 3600000) return hit.url;
@@ -143,24 +143,24 @@ export function makeApi(ctx) {
     getCurrentUserID: () => ctx.botNumber(),
     async setMessageReaction(reaction, messageID, callback) {
       const key = ctx.keyStore.get(String(messageID));
-      if (!key) throw new Error(`setMessageReaction: message ${messageID} খুঁজে পাইনি`);
+      if (!key) throw new Error(`setMessageReaction: message ${messageID} not found`);
       await sock().sendMessage(key.remoteJid, { react: { text: reaction || "", key } });
       if (typeof callback === "function") callback(null);
     },
     async unsendMessage(messageID, callback) {
       const key = ctx.keyStore.get(String(messageID));
-      if (!key) throw new Error(`unsendMessage: message ${messageID} খুঁজে পাইনি`);
+      if (!key) throw new Error(`unsendMessage: message ${messageID} not found`);
       await sock().sendMessage(key.remoteJid, { delete: key });
       if (typeof callback === "function") callback(null);
     },
     async removeUserFromGroup(userID, threadID) {
       const g = ctx.antiban?.checkGroupOp?.();
-      if (g && !g.ok) throw new Error(`anti-ban guard: ${g.reason} — group op বন্ধ`);
+      if (g && !g.ok) throw new Error(`anti-ban guard: ${g.reason} — group op blocked`);
       return sock().groupParticipantsUpdate(threadToJid(threadID), [userToJid(userID)], "remove");
     },
     async addUserToGroup(userID, threadID) {
       const g = ctx.antiban?.checkGroupOp?.();
-      if (g && !g.ok) throw new Error(`anti-ban guard: ${g.reason} — group op বন্ধ`);
+      if (g && !g.ok) throw new Error(`anti-ban guard: ${g.reason} — group op blocked`);
       return sock().groupParticipantsUpdate(threadToJid(threadID), [userToJid(userID)], "add");
     },
     async getThreadInfo(threadID) {
@@ -201,7 +201,7 @@ export function makeApi(ctx) {
     },
     async editMessage(body, messageID) {
       const key = ctx.keyStore.get(String(messageID));
-      if (!key) throw new Error(`editMessage: message ${messageID} খুঁজে পাইনি`);
+      if (!key) throw new Error(`editMessage: message ${messageID} not found`);
       const text = typeof body === "string" ? body : body?.body || "";
       return sock().sendMessage(key.remoteJid, { text, edit: key });
     },
@@ -214,17 +214,17 @@ export function makeApi(ctx) {
       if (typeof callback === "function") callback(null);
       return () => sock().sendPresenceUpdate?.("paused", threadToJid(threadID));
     },
-    // WhatsApp-এ group nickname / thread color / emoji নাই — error না দিয়ে
-    // no-op, যাতে welcome-এর মতো command মাঝপথে ভেঙে না পড়ে
+    // WhatsApp has no group nickname / thread color / emoji — instead of erroring,
+    // no-op, so commands like welcome don't break midway
     async changeNickname() { return false; },
     async changeThreadColor() { return false; },
     async changeThreadEmoji() { return false; },
-    // INBOX = bot যেসব group-এ আছে (groupFetchAllParticipating);
-    // OTHER/PENDING folder WhatsApp-এ নাই — খালি list
+    // INBOX = groups the bot is in (groupFetchAllParticipating);
+    // OTHER/PENDING folders don't exist on WhatsApp — empty list
     async getThreadList(limit, _timestamp, tags) {
       if (tags?.length && !tags.includes("INBOX")) return [];
       if (!ctx.sock()?.groupFetchAllParticipating) return [];
-      // groupFetchAllParticipating ভারী query — 5min cache
+      // groupFetchAllParticipating is a heavy query — 5min cache
       if (api._threadListCache && Date.now() - api._threadListCache.ts < 300000)
         return api._threadListCache.value;
       const groups = await ctx.sock().groupFetchAllParticipating();
@@ -243,26 +243,26 @@ export function makeApi(ctx) {
     },
   };
 
-  // অজানা api.* ডাকলে Facebook-specific বলে স্পষ্ট error
+  // Unknown api.* calls get a clear Facebook-specific error
   return new Proxy(api, {
     get(target, prop) {
       if (prop in target) return target[prop];
       if (typeof prop !== "string") return undefined;
       return () => {
-        throw new Error(`api.${prop} Facebook-specific — WhatsApp-এ এই সুবিধা নাই`);
+        throw new Error(`api.${prop} is Facebook-specific — not available on WhatsApp`);
       };
     },
   });
 }
 
-// GoatBot-এর message object: reply / send / unsend / reaction / err / SyntaxError
+// GoatBot's message object: reply / send / unsend / reaction / err / SyntaxError
 export function makeMessage(ctx, event, cmd) {
   const { api } = ctx;
   const guide = () => {
     const g = cmd?.config?.guide;
     const text = typeof g === "string" ? g : g?.en || g?.vi || cmd?.config?.usages || "";
     return text.replace(/\{pn\}/g, `${ctx.prefix}${cmd?.config?.name || ""}`) ||
-      `ব্যবহার: ${ctx.prefix}${cmd?.config?.name || "command"}`;
+      `Usage: ${ctx.prefix}${cmd?.config?.name || "command"}`;
   };
   return {
     reply: (body, callback) => api.sendMessage(body, event.threadID, callback, event.messageID),

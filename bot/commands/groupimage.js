@@ -1,6 +1,6 @@
-// GoatBot groupimage-এর WhatsApp equivalent: group-এর ছবি বদলায়
-// (updateProfilePicture group JID-তে)। Group admin only (role 1);
-// bot নিজে admin না হলে WhatsApp reject করবে — সেটা message-এ জানানো হয়।
+// WhatsApp equivalent of GoatBot groupimage: changes the group picture
+// (updateProfilePicture on the group JID). Group admin only (role 1);
+// if the bot itself is not admin, WhatsApp will reject it — that is reported in a message.
 
 import { applyPicture } from "../../func/set-picture.js";
 
@@ -9,8 +9,8 @@ export default {
     name: "groupimage",
     aliases: ["setgroupimage", "gcimage"],
     category: "group",
-    description: "Group-এর ছবি বদলানো (admin only, ছবিতে reply করে)",
-    usage: "ছবিতে reply করে: groupimage",
+    description: "Change the group picture (admin only, reply to an image)",
+    usage: "Reply to an image: groupimage",
     role: 1,
     groupOnly: true,
     nativeOverride: true,
@@ -18,8 +18,8 @@ export default {
   async run({ sock, msg, chatJid, reply, downloadMedia }) {
     return applyPicture({
       sock, msg, targetJid: chatJid, reply, download: downloadMedia,
-      okText: "✅ Group-এর ছবি বদলে গেছে।",
-      failText: "❌ Group-এর ছবি বসানো যায়নি — bot group admin কিনা দেখো, তারপর আবার try করো।",
+      okText: "✅ Group picture changed.",
+      failText: "❌ Could not set the group picture — check whether the bot is a group admin, then try again.",
     });
   },
 };

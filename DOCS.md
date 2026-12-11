@@ -1,5 +1,5 @@
 # Wpbot-Pro Docs
 
 - Setup, command, config, anti-ban: [README.md](README.md)
-- GoatBot-Pro-র কোন system ported/equivalent/impossible: [INVENTORY.md](INVENTORY.md)
-- GoatBot-Pro command/event বসানো: `scripts/cmds/` ও `scripts/events/`-এর README
+- Which GoatBot-Pro systems are ported/equivalent/impossible: [INVENTORY.md](INVENTORY.md)
+- Installing GoatBot-Pro commands/events: the READMEs in `scripts/cmds/` and `scripts/events/`

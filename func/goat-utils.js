@@ -1,10 +1,10 @@
-// GoatBot drop-in command-রা global.utils-এ যেসব helper ধরে নেয়, তার
-// WhatsApp equivalent — নিজে লেখা, upstream code copy না।
+// WhatsApp equivalents of the helpers GoatBot drop-in commands assume in global.utils —
+// self-written, not copied upstream code.
 import fs from "node:fs";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-// autoLoadScripts.ignoreCmds/ignoreEvents: "a.js, b" string বা array দুটোই
+// autoLoadScripts.ignoreCmds/ignoreEvents: both "a.js, b" string and array
 export function parseIgnoreList(value) {
   const items = Array.isArray(value) ? value : String(value || "").split(",");
   return new Set(items.map((s) => String(s).trim().toLowerCase().replace(/\.js$/, "")).filter(Boolean));
@@ -17,7 +17,7 @@ export function splitPage(arr, size) {
   return pages;
 }
 
-// getTime("DD/MM/YYYY HH:mm:ss") — config timeZone অনুযায়ী; format না দিলে timestamp
+// getTime("DD/MM/YYYY HH:mm:ss") — per config timeZone; timestamp if no format given
 export function getTime(format, timeZone = "Asia/Dhaka", date = new Date()) {
   if (!format) return date.getTime();
   const parts = Object.fromEntries(
@@ -32,7 +32,7 @@ export function getTime(format, timeZone = "Asia/Dhaka", date = new Date()) {
     .replaceAll("HH", hour).replaceAll("mm", parts.minute).replaceAll("ss", parts.second);
 }
 
-// convertTime(ms) -> "1d 2h 3m 4s" (শূন্য অংশ বাদ, সব শূন্য হলে "0s")
+// convertTime(ms) -> "1d 2h 3m 4s" (zero parts omitted, "0s" if all zero)
 export function convertTime(ms) {
   let sec = Math.max(0, Math.floor(Number(ms || 0) / 1000));
   const d = Math.floor(sec / 86400); sec %= 86400;
@@ -53,7 +53,7 @@ export function randomNumber(min, max) {
   return hi <= lo ? lo : lo + Math.floor(Math.random() * (hi - lo + 1));
 }
 
-// Vietnamese/Bangla-বহির্ভূত accent সরানো (search/match-এর জন্য)
+// Strip accents outside Vietnamese/Bangla (for search/match)
 export function removeVietnameseTones(str) {
   return String(str || "")
     .replaceAll("đ", "d").replaceAll("Đ", "D")
@@ -73,7 +73,7 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, Number
 
 export const escapeRegex = (str) => String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// URL থেকে stream (attachment পাঠানোর জন্য); pathSave দিলে ফাইলে লিখে path ফেরত
+// Stream from URL (for sending attachments); if pathSave given, write to file and return path
 export async function getStreamFromURL(url, pathSave, fetchFn = fetch) {
   const res = await fetchFn(url);
   if (!res.ok) throw new Error(`getStreamFromURL: HTTP ${res.status} ${url}`);
@@ -87,15 +87,15 @@ export async function downloadFile(url, dest, fetchFn = fetch) {
   return getStreamFromURL(url, dest, fetchFn);
 }
 
-// logEvents sub-key gate: disableAll সবার ওপরে, key না থাকলে default on
+// logEvents sub-key gate: disableAll above all, default on if key missing
 export function shouldLog(logEvents, type) {
   if (!logEvents || logEvents.disableAll) return false;
   return logEvents[type] !== false;
 }
 
-// ---- drop-in command-রা destructure করে এমন বাকি helper (2026-12-11 audit) ----
+// ---- remaining helpers drop-in commands destructure (2026-12-11 audit) ----
 
-// findUid: Facebook profile link-এর বদলে WhatsApp নম্বর বের করা —
+// findUid: instead of a Facebook profile link, extract the WhatsApp number —
 // "+8801...", "@8801...", "wa.me/8801...", "8801...@s.whatsapp.net" -> digits
 export async function findUid(input) {
   const s = String(input || "").trim();
@@ -115,7 +115,7 @@ export function getExtFromUrl(url) {
   }
 }
 
-// stack/error থেকে নিজের home/cwd path সরানো (eval/cmd error message-এর জন্য)
+// Strip own home/cwd path from stack/error (for eval/cmd error messages)
 export function removeHomeDir(str) {
   let out = String(str ?? "");
   for (const base of [process.cwd(), process.env.HOME].filter(Boolean)) {
@@ -124,7 +124,7 @@ export function removeHomeDir(str) {
   return out;
 }
 
-// log function + log.dev/.error/.warn/.info/.success (cmd.js log.dev ব্যবহার করে)
+// log function + log.dev/.error/.warn/.info/.success (cmd.js uses log.dev)
 export function makeLog(logger = console) {
   const write = (level) => (...a) => (logger[level] || logger.log || console.log).call(logger, "[goatbot]", ...a);
   const log = write("log");
@@ -133,7 +133,7 @@ export function makeLog(logger = console) {
   return log;
 }
 
-// loading.info("PACKAGE", msg) ধাঁচের progress log
+// Progress log in loading.info("PACKAGE", msg) style
 export const loading = {
   info: (tag, ...a) => console.log(`[${tag}]`, ...a),
   warn: (tag, ...a) => console.warn(`[${tag}]`, ...a),
@@ -141,24 +141,24 @@ export const loading = {
   success: (tag, ...a) => console.log(`[${tag}]`, ...a),
 };
 
-// attachment list -> stream list (url-ওয়ালা attachment-এর জন্য; WhatsApp
-// media attachment compat layer নিজে download করে buffer দেয়)
+// attachment list -> stream list (for url attachments; WhatsApp
+// media attachment compat layer downloads and returns buffer itself)
 export async function getStreamsFromAttachment(attachments, fetchFn = fetch) {
   const out = [];
   for (const att of attachments || []) {
     if (!att) continue;
     if (Buffer.isBuffer(att) || typeof att?.pipe === "function") { out.push(att); continue; }
     const url = typeof att === "string" ? att : att.url;
-    if (!url) throw new Error("getStreamsFromAttachment: attachment-এর url নাই (WhatsApp media download দরকার)");
+    if (!url) throw new Error("getStreamsFromAttachment: attachment has no url (WhatsApp media download needed)");
     out.push(await getStreamFromURL(url, null, fetchFn));
   }
   return out;
 }
 
 // uploadImgbb(source, "url"?) -> imgbb data ({image:{url},...});
-// API key env IMGBB_API_KEY ছাড়া স্পষ্ট error, fake url না
+// Clear error without env IMGBB_API_KEY, no fake url
 export async function uploadImgbb(source, type, { apiKey = process.env.IMGBB_API_KEY, fetchFn = fetch } = {}) {
-  if (!apiKey) throw new Error("uploadImgbb: env IMGBB_API_KEY নাই — imgbb upload করা যাবে না");
+  if (!apiKey) throw new Error("uploadImgbb: env IMGBB_API_KEY missing — cannot upload to imgbb");
   const form = new FormData();
   if (type === "url" || /^https?:\/\//.test(String(source))) {
     form.append("image", String(source));
@@ -167,7 +167,7 @@ export async function uploadImgbb(source, type, { apiKey = process.env.IMGBB_API
   } else if (typeof source === "string" && fs.existsSync(source)) {
     form.append("image", fs.readFileSync(source).toString("base64"));
   } else {
-    form.append("image", String(source)); // base64 ধরে নেওয়া
+    form.append("image", String(source)); // assumed base64
   }
   const res = await fetchFn(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(apiKey)}`,
     { method: "POST", body: form });
@@ -176,12 +176,12 @@ export async function uploadImgbb(source, type, { apiKey = process.env.IMGBB_API
   return json.data;
 }
 
-// মৃত/অজানা external service — fake success না দিয়ে স্পষ্ট error
+// Dead/unknown external service — clear error instead of fake success
 export async function uploadZippyshare() {
-  throw new Error("uploadZippyshare: Zippyshare বন্ধ হয়ে গেছে — WhatsApp bot-এ এই upload নাই (IMGBB_API_KEY দিয়ে uploadImgbb ব্যবহার করুন)");
+  throw new Error("uploadZippyshare: Zippyshare has shut down — this upload is not available in the WhatsApp bot (use uploadImgbb with IMGBB_API_KEY)");
 }
 export async function getPrboxx() {
-  throw new Error("getPrboxx: এই external service WhatsApp bot-এ নাই");
+  throw new Error("getPrboxx: this external service is not available in the WhatsApp bot");
 }
 export class GoatBotApis {
   constructor(apiKey) {
@@ -189,7 +189,7 @@ export class GoatBotApis {
     return new Proxy(this, {
       get(target, prop) {
         if (prop in target) return target[prop];
-        return () => { throw new Error(`GoatBotApis.${String(prop)}: GoatBot API service WhatsApp bot-এ নাই`); };
+        return () => { throw new Error(`GoatBotApis.${String(prop)}: GoatBot API service not available in WhatsApp bot`); };
       },
     });
   }

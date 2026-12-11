@@ -1,12 +1,12 @@
-// GoatBot-Pro database.autoSyncWhenStart / autoRefreshThreadInfoFirstTime-এর
-// WhatsApp equivalent (নিজে লেখা): connection open হলে একবার সব group-এর
-// metadata (নাম, admin, participant) threadsData-তে sync করে, participant-দের
-// user record না থাকলে তৈরি করে। শুধু read — কোনো message পাঠায় না (anti-ban)।
-// - autoSyncWhenStart=false (default): কিছুই করে না।
-// - autoRefreshThreadInfoFirstTime=true (default): শুধু DB-তে না-থাকা thread
-//   প্রথমবার ভরে; existing record (prefix/lang/settings সহ) ছোঁয় না।
-// - autoRefreshThreadInfoFirstTime=false: existing thread-এর info-ও refresh
-//   করে, কিন্তু data/settings অক্ষত রাখে।
+// WhatsApp equivalent (self-written) of GoatBot-Pro database.autoSyncWhenStart / autoRefreshThreadInfoFirstTime:
+// once connection opens, syncs all groups'
+// metadata (name, admin, participants) into threadsData, creates user records
+// for participants if missing. Read-only — sends no message (anti-ban).
+// - autoSyncWhenStart=false (default): does nothing.
+// - autoRefreshThreadInfoFirstTime=true (default): only fills threads not in DB
+//   the first time; doesn't touch existing records (incl. prefix/lang/settings).
+// - autoRefreshThreadInfoFirstTime=false: also refreshes existing threads' info,
+//   but keeps data/settings intact.
 
 import { jidNumber } from "./utils.js";
 
@@ -49,7 +49,7 @@ export async function syncThreadsOnStart({ sock, goat, config, logger } = {}) {
     });
     if (existing) result.refreshed++;
     else result.created++;
-    // participant-দের user record না থাকলে তৈরি (existing exp/money ছোঁয়া হয় না)
+    // create user record for participants if missing (existing exp/money untouched)
     for (const userID of participantIDs) {
       if (!goat.store.data.users[userID]) {
         await goat.usersData.create(userID);

@@ -1,4 +1,4 @@
-// Admin command-এর target বের করা: mention > reply করা message-এর sender > নম্বর arg।
+// Extract admin command target: mention > replied message sender > number arg.
 
 import { getMentioned, getQuoted, toJid } from "./utils.js";
 

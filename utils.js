@@ -1,2 +1,2 @@
-// GoatBot-Pro-র root utils.js-এর মতো — আসল utility func/utils.js-এ।
+// Like GoatBot-Pro's root utils.js — the real utilities are in func/utils.js.
 export * from "./func/utils.js";

@@ -1,12 +1,12 @@
-// GoatBot-Pro dashBoard + serverUptime-এর WhatsApp equivalent (হালকা সংস্করণ):
+// WhatsApp equivalent (light version) of GoatBot-Pro dashBoard + serverUptime:
 // - serverUptime.enable: GET /health -> {status:"ok", uptime} (uptime monitor)
-// - serverUptime.socket.enable: socket.io-র বদলে SSE channel
-//   GET /uptime/<channelName> (header x-uptime-token বা ?token=),
-//   প্রতি interval-এ `event: <channelName>` + uptime JSON পাঠায়।
-//   verifyToken (env UPTIME_SOCKET_TOKEN) না থাকলে channel চালু হয় না।
+// - serverUptime.socket.enable: SSE channel instead of socket.io
+//   GET /uptime/<channelName> (header x-uptime-token or ?token=),
+//   sends `event: <channelName>` + uptime JSON every interval.
+//   Without verifyToken (env UPTIME_SOCKET_TOKEN) the channel doesn't start.
 // - dashBoard.enable + env DASHBOARD_TOKEN: token-protected status page/API
-//   (bot name, prefix, command list, database type, anti-ban অবস্থা)।
-// GoatBot dashboard-এর register/login/verify-fbid flow WhatsApp-এ প্রযোজ্য না।
+//   (bot name, prefix, command list, database type, anti-ban status).
+// GoatBot dashboard's register/login/verify-fbid flow doesn't apply to WhatsApp.
 
 import http from "node:http";
 import crypto from "node:crypto";
@@ -33,10 +33,10 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
   const socketCfg = config.serverUptime?.socket || {};
   const socketOn = !!(uptimeOn && socketCfg.enable && socketCfg.verifyToken);
   if (config.dashBoard?.enable && !config.dashboardToken) {
-    logger?.warn?.("dashBoard.enable=true কিন্তু env DASHBOARD_TOKEN নাই — dashboard চালু হলো না");
+    logger?.warn?.("dashBoard.enable=true but env DASHBOARD_TOKEN missing — dashboard not started");
   }
   if (uptimeOn && socketCfg.enable && !socketCfg.verifyToken) {
-    logger?.warn?.("serverUptime.socket.enable=true কিন্তু verifyToken/UPTIME_SOCKET_TOKEN নাই — SSE channel চালু হলো না");
+    logger?.warn?.("serverUptime.socket.enable=true but verifyToken/UPTIME_SOCKET_TOKEN missing — SSE channel not started");
   }
   if (!dashOn && !uptimeOn) return null;
   const port = dashOn ? config.dashBoard.port ?? 12001 : config.serverUptime.port ?? 3001;
@@ -120,7 +120,7 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
     }
     return sendJson(res, 404, { error: "not found" });
   });
-  server.listen(port, () => logger?.info?.({ port }, "dashboard/health server চালু"));
+  server.listen(port, () => logger?.info?.({ port }, "dashboard/health server started"));
   server.on("error", (err) => logger?.warn?.({ err: String(err) }, "dashboard server error"));
   return server;
 }

@@ -33,7 +33,7 @@ test("uploadImgbb: key ছাড়া error, mock fetch-এ data.image.url; ম
   const data = await u.uploadImgbb("https://x.test/a.jpg", "url", { apiKey: "k", fetchFn });
   assert.equal(data.image.url, "https://i.test/a.jpg");
   await assert.rejects(u.uploadZippyshare(), /Zippyshare/);
-  await assert.rejects(u.getPrboxx(), /নাই/);
+  await assert.rejects(u.getPrboxx(), /not available/);
   assert.throws(() => new u.GoatBotApis("k").textToImage(), /GoatBotApis/);
 });
 
@@ -45,7 +45,7 @@ test("getStreamsFromAttachment: url stream + buffer passthrough + url-হীন 
   for await (const c of stream) text += c;
   assert.equal(text, "hi");
   assert.equal(buf.toString(), "b");
-  await assert.rejects(u.getStreamsFromAttachment([{ url: null }]), /url নাই/);
+  await assert.rejects(u.getStreamsFromAttachment([{ url: null }]), /has no url/);
 });
 
 test("global.db live array + global.data banned sync + Threads wrapper", async () => {

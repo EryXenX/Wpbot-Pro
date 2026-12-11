@@ -1,8 +1,8 @@
-// GoatBot-Pro database option-এর WhatsApp সংস্করণ: sqlite | json | mongodb।
-// একটা simple key-value document store: get(collection, id) / set / all / delete।
-// - sqlite: Node-এর built-in node:sqlite (আলাদা package লাগে না), data/bot.sqlite
+// WhatsApp version of GoatBot-Pro database options: sqlite | json | mongodb.
+// A simple key-value document store: get(collection, id) / set / all / delete.
+// - sqlite: Node's built-in node:sqlite (no separate package needed), data/bot.sqlite
 // - json: atomic write JSON file, data/db-kv.json
-// - mongodb: আসল MongoDB driver, connection string শুধু env MONGODB_URI থেকে
+// - mongodb: real MongoDB driver, connection string only from env MONGODB_URI
 
 import fs from "node:fs";
 import path from "node:path";
@@ -84,7 +84,7 @@ export class SqliteBackend {
 
 export class MongoBackend {
   constructor(uri) {
-    if (!uri) throw new Error("database.type=mongodb কিন্তু env MONGODB_URI দেওয়া নাই");
+    if (!uri) throw new Error("database.type=mongodb but env MONGODB_URI not given");
     this.uri = uri;
     this.coll = null;
     this.client = null;
@@ -120,8 +120,8 @@ export class MongoBackend {
   }
 }
 
-// config.database অনুযায়ী backend বানায়। mongodb fail হলে sqlite-এ fallback + warning
-// (bot যেন database-এর জন্য পুরো বন্ধ না হয়ে যায়)।
+// Builds backend per config.database. On mongodb failure, sqlite fallback + warning
+// (so the bot doesn't fully stop because of the database).
 export async function createDatabase(config, logger) {
   const type = config.database?.type || "sqlite";
   let backend;

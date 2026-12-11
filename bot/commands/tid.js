@@ -1,4 +1,4 @@
-// GoatBot tid-এর WhatsApp equivalent: thread ID-র বদলে chat/group JID।
+// WhatsApp equivalent of GoatBot tid: chat/group JID instead of thread ID.
 
 import { isGroup } from "../../func/utils.js";
 
@@ -7,7 +7,7 @@ export default {
     name: "tid",
     aliases: ["threadid", "groupid"],
     category: "general",
-    description: "এই chat/group-এর JID (thread ID)",
+    description: "JID of this chat/group (thread ID)",
     usage: "tid",
     role: 0,
     nativeOverride: true,

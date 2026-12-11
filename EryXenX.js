@@ -1,7 +1,7 @@
 // Wpbot-Pro — built & maintained by EryXenX (Mohammad Akash).
-// Entry point (npm start): supervisor হিসেবে index.js চালায় —
-// crash/autoRestart/listen-error-এ restart, logout/ban (401/403)-এ থামে।
-// সরাসরি চালাতে চাইলে: node index.js (তখন restart host-এর দায়িত্ব)।
+// Entry point (npm start): runs index.js as a supervisor —
+// restarts on crash/autoRestart/listen-error, stops on logout/ban (401/403).
+// To run directly: node index.js (restart is then the host's responsibility).
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runSupervisor } from "./func/supervisor.js";

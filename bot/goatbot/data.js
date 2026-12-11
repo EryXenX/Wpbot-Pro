@@ -1,9 +1,9 @@
-// GoatBot-Pro-এর usersData / threadsData / globalData / dashBoardData-এর
-// WhatsApp সংস্করণ। একই method signature। পেছনে per-model persistence:
-// প্রতিটা record backend-এ আলাদা row/document (goatbot_users/<id> ইত্যাদি),
-// শুধু বদলানো record-ই লেখা হয়; JSON file local backup হিসেবে থাকে।
-// পুরনো এক-blob ("goatbot"/"main") data থাকলে প্রথম load-এ migrate হয়।
-// Record shape GoatBot-এর মতোই: user = { userID, name, exp, money?, data: {...} }
+// WhatsApp version of GoatBot-Pro's usersData / threadsData / globalData / dashBoardData.
+// Same method signatures. Behind it, per-model persistence:
+// each record is a separate row/document in the backend (goatbot_users/<id> etc.),
+// only changed records are written; JSON file stays as local backup.
+// If old single-blob ("goatbot"/"main") data exists, it migrates on first load.
+// Record shape like GoatBot's: user = { userID, name, exp, money?, data: {...} }
 // thread = { threadID, threadName, adminIDs, members, settings, data }
 
 import fs from "node:fs";
@@ -39,7 +39,7 @@ export class GoatDataStore {
     this.file = path.join(dataDir, "goatbot-data.json");
     this.data = { users: {}, threads: {}, global: {}, dashboard: {} };
     this._timer = null;
-    // backend-এ শেষ সফলভাবে লেখা অবস্থা (coll -> id -> JSON), diff-এর জন্য
+    // last successfully written backend state (coll -> id -> JSON), for diffing
     this._persisted = Object.fromEntries(GOAT_COLLECTIONS.map((c) => [c, new Map()]));
     this._syncing = null;
     try {
@@ -49,7 +49,6 @@ export class GoatDataStore {
         for (const k of GOAT_COLLECTIONS) this.data[k] = parsed?.[k] || {};
       }
     } catch {
-      /* নষ্ট file হলে খালি দিয়ে শুরু */
     }
   }
   async initFromBackend() {
@@ -59,25 +58,25 @@ export class GoatDataStore {
     for (const coll of GOAT_COLLECTIONS) {
       const records = await this.backend.all(backendColl(coll)).catch(() => null);
       if (records && Object.keys(records).length) {
-        // per-record data-ই authoritative
+        // per-record data is authoritative
         this.data[coll] = records;
         this._persisted[coll] = new Map(
           Object.entries(records).map(([id, rec]) => [String(id), JSON.stringify(rec)])
         );
       } else if (legacy?.[coll] && Object.keys(legacy[coll]).length) {
         this.data[coll] = legacy[coll];
-        migrated = true; // _persisted খালি -> পরের sync-এ per-record লেখা হবে
+        migrated = true; // _persisted empty -> per-record write on next sync
       }
     }
     if (migrated) await this._syncBackend().catch(() => {});
   }
-  // শুধু বদলানো/নতুন record লেখে, মুছে ফেলা record backend থেকেও মোছে।
-  // সরাসরি object mutate করে save() ডাকলেও diff-এ ধরা পড়ে।
+  // Writes only changed/new records, deletes removed records from backend too.
+  // Even direct object mutation + save() is caught by the diff.
   async _syncBackend() {
     if (!this.backend) return;
     if (this._syncing) return this._syncing;
     const run = (async () => {
-      // sync চলাকালীন mutation হলে আরেক pass (সর্বোচ্চ 5, যাতে loop না হয়)
+      // if mutation happens during sync, another pass (max 5, to avoid loops)
       for (let pass = 0; pass < 5; pass++) {
         let changed = false;
         for (const coll of GOAT_COLLECTIONS) {
@@ -102,7 +101,7 @@ export class GoatDataStore {
     this._syncing = run.finally(() => { this._syncing = null; });
     return this._syncing;
   }
-  // pending backend লেখা শেষ হওয়া পর্যন্ত অপেক্ষা (test/shutdown-এর জন্য)
+  // Wait until pending backend writes finish (for test/shutdown)
   async flush() {
     clearTimeout(this._timer);
     await this._syncBackend();
@@ -119,8 +118,8 @@ export class GoatDataStore {
   }
 }
 
-// একটা collection-এর GoatBot-style accessor বানায়।
-// makeDefault(id) নতুন record-এর shape দেয়।
+// Builds a GoatBot-style accessor for one collection.
+// makeDefault(id) gives the shape of a new record.
 function accessor(store, collection, makeDefault, extra = {}) {
   const coll = () => store.data[collection];
   const ensure = (id) => {
@@ -129,7 +128,7 @@ function accessor(store, collection, makeDefault, extra = {}) {
     return coll()[id];
   };
   return {
-    // get(id) -> পুরো record | get(id, "data.money") -> ওই path | get(id, path, default)
+    // get(id) -> whole record | get(id, "data.money") -> that path | get(id, path, default)
     async get(id, pathKey, defaultValue) {
       const rec = ensure(id);
       if (extra.onGet) await extra.onGet(rec, String(id)).catch(() => {});
@@ -137,7 +136,7 @@ function accessor(store, collection, makeDefault, extra = {}) {
       const v = getPath(rec, pathKey);
       return v === undefined ? defaultValue : v;
     },
-    // set(id, {money: 5}, "data") -> data.money = 5 (GoatBot-এর আসল ব্যবহার)
+    // set(id, {money: 5}, "data") -> data.money = 5 (GoatBot's actual usage)
     // set(id, {data: {...}}) / set(id, value, "settings.sendWelcomeMessage")
     async set(id, data, pathKey) {
       const rec = ensure(id);
@@ -162,16 +161,16 @@ function accessor(store, collection, makeDefault, extra = {}) {
       store.save();
     },
     async refreshInfo() {
-      return true; // WhatsApp-এ metadata onGet-এই refresh হয়
+      return true; // on WhatsApp, metadata refreshes on onGet itself
     },
     ...extra.methods?.(ensure, store),
   };
 }
 
 // Per-model controller (threadModel/userModel/globalModel/dashBoardModel):
-// command context-এ আগে null যেত। নিজে লেখা equivalent — find/findAll
-// (filter object মিলিয়ে), create, update (id বা filter), bulkWrite
-// (insertOne/updateOne/deleteOne বা plain record array = upsert), delete।
+// Previously null was passed in command context. Self-written equivalent — find/findAll
+// (matching filter object), create, update (id or filter), bulkWrite
+// (insertOne/updateOne/deleteOne or plain record array = upsert), delete.
 const MODEL_ID_KEYS = { users: "userID", threads: "threadID", global: "key", dashboard: "userID" };
 
 function matchesFilter(rec, filter) {
@@ -190,7 +189,7 @@ export function makeModel(store, collection) {
   };
   const upsert = (data) => {
     const id = idOf(data);
-    if (id == null || id === "") throw new Error(`${collection} model: record-এ ${idKey} নাই`);
+    if (id == null || id === "") throw new Error(`${collection} model: no ${idKey} in record`);
     const rec = coll()[String(id)] || (coll()[String(id)] = {});
     deepMerge(rec, cloneJson(data));
     if (rec[idKey] == null) rec[idKey] = String(id);
@@ -257,7 +256,7 @@ export function makeDataLayers(store, hooks = {}) {
           return hooks.nameOf?.(String(id)) || ensure(id).name || String(id);
         },
         async getAvatarUrl(id) {
-          if (!hooks.avatarUrl) throw new Error("getAvatarUrl: WhatsApp profile pic পাওয়া যায়নি");
+          if (!hooks.avatarUrl) throw new Error("getAvatarUrl: WhatsApp profile pic not found");
           return hooks.avatarUrl(String(id));
         },
       }),
@@ -278,7 +277,7 @@ export function makeDataLayers(store, hooks = {}) {
       data: {},
     }),
     {
-      // group হলে live metadata দিয়ে threadName/adminIDs/participantIDs ভরে দেয়
+      // for groups, fills threadName/adminIDs/participantIDs from live metadata
       onGet: async (rec, id) => {
         if (hooks.threadInfo && id.endsWith("@g.us")) {
           const info = await hooks.threadInfo(id);

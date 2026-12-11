@@ -1,10 +1,10 @@
-// Baileys socket-এর anti-ban-safe config (নিজে লেখা)।
-// গবেষণা (2026): Baileys default-এ syncFullHistory=true আর
-// markOnlineOnConnect=true — নতুন নম্বর pairing-এর পরপরই full history
-// sync + সবসময় online = ban trigger। Group-এ প্রতিটা sendMessage
-// participant list fetch করে (cachedGroupMetadata না থাকলে) — Baileys
-// FAQ অনুযায়ী এটাই group rate-limit/ban-এর প্রধান কারণ।
-// ⚠️ তবু unofficial client-এ 100% ban-free guarantee সম্ভব না।
+// Anti-ban-safe config for the Baileys socket (self-written).
+// Research (2026): Baileys defaults syncFullHistory=true and
+// markOnlineOnConnect=true — full history sync right after pairing a new number
+// + always online = ban trigger. Every group sendMessage
+// fetches the participant list (if cachedGroupMetadata absent) — per Baileys
+// FAQ this is the main cause of group rate-limit/ban.
+// ⚠️ Still, no 100% ban-free guarantee possible on an unofficial client.
 
 export class TtlCache {
   constructor({ ttlMs = 300000, max = 500, now = () => Date.now() } = {}) {
@@ -22,20 +22,20 @@ export class TtlCache {
     return value;
   }
   del(key) { this.map.delete(key); }
-  // NodeCache-compatible surface (Baileys msgRetryCounterCache এটা চায়)
+  // NodeCache-compatible surface (Baileys msgRetryCounterCache wants this)
   delete(key) { return this.map.delete(key); }
   has(key) { return this.get(key) !== undefined; }
   close() { this.map.clear(); }
 }
 
-// Group metadata cache: sendMessage-এর participant fetch + handler-এর
-// groupMetadata call দুটোই এখান দিয়ে গেলে WhatsApp-এ query অনেক কমে।
+// Group metadata cache: if both sendMessage's participant fetch and handler's
+// groupMetadata calls go through here, WhatsApp queries drop a lot.
 export class GroupMetadataCache {
   constructor({ ttlMs = 300000, now } = {}) { this.cache = new TtlCache({ ttlMs, now }); }
   async get(jid) { return this.cache.get(jid); }
   set(jid, meta) { if (jid && meta) this.cache.set(jid, meta); }
   invalidate(jid) { if (jid) this.cache.del(jid); }
-  // cache miss হলে একবার fetch করে cache-এ রাখে
+  // on cache miss, fetch once and store in cache
   async fetch(sock, jid) {
     const hit = this.cache.get(jid);
     if (hit) return hit;
@@ -45,9 +45,9 @@ export class GroupMetadataCache {
   }
 }
 
-// পাঠানো/আসা message-এর content cache — getMessage callback-এর জন্য।
-// Recipient decrypt fail করলে WhatsApp re-encrypt চায়; getMessage
-// undefined দিলে retry loop হয়। কখনো "" (empty string) return না।
+// Content cache of sent/received messages — for the getMessage callback.
+// If recipient decrypt fails, WhatsApp asks to re-encrypt; returning
+// undefined from getMessage causes a retry loop. Never return "" (empty string).
 export class MessageCache {
   constructor({ max = 1000 } = {}) { this.max = max; this.map = new Map(); }
   _key(key) { return key ? `${key.remoteJid || ""}:${key.id || ""}` : ""; }
@@ -60,16 +60,16 @@ export class MessageCache {
 }
 
 export function shouldIgnoreJid(jid) {
-  // status/newsletter/broadcast process করা bot-এর কাজ না — অযথা
-  // receipt/presence query বাড়ায়।
+  // Processing status/newsletter/broadcast is not the bot's job — needlessly
+  // increases receipt/presence queries.
   return jid === "status@broadcast" || String(jid || "").endsWith("@newsletter")
     || String(jid || "").endsWith("@broadcast");
 }
 
-// Disconnect classification: কোন status-এ reconnect করলে ban পাকা হয়।
+// Disconnect classification: on which status reconnecting makes the ban permanent.
 export function classifyDisconnect(status, consecutive440 = 0) {
   if ([401, 402, 403, 406].includes(status)) return { action: "stop", reason: "logout-or-ban" };
-  if (status === 440) // connectionReplaced: অন্য session চলছে
+  if (status === 440) // connectionReplaced: another session is running
     return consecutive440 >= 2
       ? { action: "stop", reason: "connection-replaced" }
       : { action: "reconnect", reason: "connection-replaced", minDelayMs: 60000 };
@@ -88,19 +88,19 @@ export function buildSocketConfig({ config, version, agent, auth, logger, Browse
     auth,
     logger,
     printQRInTerminal: false,
-    // Pairing-এর জন্য valid/logical browser লাগে; Ubuntu Chrome স্বাভাবিক।
+    // Pairing needs a valid/logical browser; Ubuntu Chrome is normal.
     browser: Browsers.ubuntu(config?.raw?.whatsappAccount?.browserName || "Chrome"),
-    // সবসময় online না — phone-এ notification-ও বন্ধ হয় না, সন্দেহও কম।
+    // Not always online — phone notifications don't stop, and less suspicion.
     markOnlineOnConnect: !!config?.optionsWa?.updatePresence,
-    // Default true ছিল — pairing-এর পর full history টানা বন্ধ।
+    // Default was true — stop pulling full history after pairing.
     syncFullHistory: false,
     shouldSyncHistoryMessage: () => false,
     shouldIgnoreJid,
     generateHighQualityLinkPreview: false,
     cachedGroupMetadata: async (jid) => gc.get(jid),
     getMessage: async (key) => mc.get(key),
-    // Reconnect-এ retry counter reset হলে undecryptable message
-    // অনন্ত retry করে — process জুড়ে একই cache রাখো।
+    // If retry counter resets on reconnect, undecryptable messages
+    // retry forever — keep the same cache for the whole process.
     msgRetryCounterCache: msgRetryCounterCache || new TtlCache({ ttlMs: 3600000, max: 2000 }),
     maxMsgRetryCount: 3,
     retryRequestDelayMs: 1000,

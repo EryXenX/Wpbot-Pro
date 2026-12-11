@@ -1,6 +1,6 @@
-// GoatBot tag-এর WhatsApp equivalent: group-এর সবাইকে mention।
-// Spam/ban ঝুঁকির জন্য group admin only (role 1), এক message-এ সর্বোচ্চ
-// 512 জন (এর বেশি হলে বাকিরা বাদ — note সহ)। nativeOverride।
+// WhatsApp equivalent of GoatBot tag: mentions everyone in the group.
+// Group admin only (role 1) due to spam/ban risk, at most
+// 512 people per message (the rest are skipped, with a note). nativeOverride.
 
 import { jidNumber } from "../../func/utils.js";
 
@@ -11,7 +11,7 @@ export default {
     name: "tagall",
     aliases: ["tag"],
     category: "group",
-    description: "Group-এর সবাইকে mention (admin only)",
+    description: "Mention everyone in the group (admin only)",
     usage: "tagall [message]",
     role: 1,
     groupOnly: true,
@@ -20,12 +20,12 @@ export default {
   async run({ sock, chatJid, args, reply }) {
     const meta = await sock.groupMetadata(chatJid);
     const ids = (meta.participants || []).map((p) => p.id).filter(Boolean);
-    if (!ids.length) return reply("❌ Group-এ member পাওয়া যায়নি।");
+    if (!ids.length) return reply("❌ No members found in the group.");
     const mentioned = ids.slice(0, MAX_MENTIONS);
-    const head = args.length ? `📢 ${args.join(" ")}` : "📢 সবাইকে ডাকা হচ্ছে!";
+    const head = args.length ? `📢 ${args.join(" ")}` : "📢 Calling everyone!";
     const lines = [head, "", mentioned.map((id) => "@" + jidNumber(id)).join(" ")];
     if (ids.length > mentioned.length)
-      lines.push("", `ℹ️ ${ids.length} জনের মধ্যে প্রথম ${mentioned.length} জনকে mention করা হয়েছে।`);
+      lines.push("", `ℹ️ Mentioned the first ${mentioned.length} of ${ids.length} people.`);
     return reply({ text: lines.join("\n"), mentions: mentioned });
   },
 };

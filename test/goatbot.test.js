@@ -167,7 +167,7 @@ test("Facebook-only api স্পষ্ট error দেয়, fake success ন�
   const { goat, sent } = await setup();
   await goat.handleMessage(msg("/fbonly"));
   // GoatBot handler error template-এ reply যায়
-  assert.ok(texts(sent).some((t) => /Error \[.*\][\s\S]*Cmd : "fbonly"[\s\S]*api\.getAppState Facebook-specific/.test(t)));
+  assert.ok(texts(sent).some((t) => /Error \[.*\][\s\S]*Cmd : "fbonly"[\s\S]*api\.getAppState is Facebook-specific/.test(t)));
 });
 
 test("data persist: goatbot-data.json থেকে reload", async () => {

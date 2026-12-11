@@ -1,10 +1,10 @@
-// JSON file database — economy balance/daily আর group setting (anti-link, welcome)।
-// Write atomic (tmp file + rename), যাতে crash হলেও file নষ্ট না হয়।
-// Backend (sqlite/mongodb/json-kv) থাকলে per-record persistence:
-// প্রতিটা user/group আলাদা row (store_users/<jid>, store_groups/<jid>),
-// শুধু বদলানো record লেখা হয়, delete backend-এও যায়।
-// পুরনো এক-blob ("store"/"main") থাকলে প্রথম load-এ migrate হয়,
-// তারপর per-record-ই authoritative (GoatDataStore-এর একই নিয়ম)।
+// JSON file database — economy balance/daily and group settings (anti-link, welcome).
+// Atomic write (tmp file + rename), so the file isn't corrupted even on crash.
+// With a backend (sqlite/mongodb/json-kv), per-record persistence:
+// each user/group is a separate row (store_users/<jid>, store_groups/<jid>),
+// only changed records are written, deletes go to the backend too.
+// If old single-blob ("store"/"main") exists, it migrates on first load,
+// then per-record is authoritative (same rule as GoatDataStore).
 
 import fs from "node:fs";
 import path from "node:path";
@@ -32,12 +32,12 @@ export class Store {
         }
       }
     } catch {
-      // নষ্ট file হলে খালি database দিয়ে শুরু — bot বন্ধ হবে না
+      // on corrupt file, start with empty database — bot won't stop
       this.data = { users: {}, groups: {} };
     }
   }
 
-  // database backend (sqlite/mongodb) থাকলে সেখান থেকে load
+  // if a database backend (sqlite/mongodb) exists, load from there
   async initFromBackend() {
     if (!this.backend) return;
     const legacy = await this.backend.get("store", "main").catch(() => null);
@@ -51,7 +51,7 @@ export class Store {
         );
       } else if (legacy?.[coll] && Object.keys(legacy[coll]).length) {
         this.data[coll] = legacy[coll];
-        migrated = true; // _persisted খালি -> sync-এ per-record লেখা হবে
+        migrated = true; // _persisted empty -> per-record write on sync
       }
     }
     if (migrated) await this._syncBackend().catch(() => {});
@@ -121,7 +121,7 @@ export class Store {
     return u.balance;
   }
 
-  // Daily reward: 24 ঘণ্টায় একবার। now inject করা যায় test-এর জন্য।
+  // Daily reward: once per 24 hours. now injectable for tests.
   claimDaily(jid, now = Date.now(), reward = null) {
     const u = this.user(jid);
     const wait = u.lastDaily ? u.lastDaily + DAY_MS - now : 0;
