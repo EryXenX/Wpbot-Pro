@@ -50,8 +50,12 @@ export class GoatBotCompat {
         };
       },
       avatarUrl: async (id) => {
-        const jid = String(id).includes("@") ? id : `${jidNumber(id)}@s.whatsapp.net`;
-        return this._sock.profilePictureUrl(jid, "image");
+        if (String(id).includes("@")) return this._sock.profilePictureUrl(id, "image");
+        try {
+          return await this._sock.profilePictureUrl(`${jidNumber(id)}@s.whatsapp.net`, "image");
+        } catch {
+          return this._sock.profilePictureUrl(`${jidNumber(id)}@lid`, "image");
+        }
       },
     });
     Object.assign(this, layers);
