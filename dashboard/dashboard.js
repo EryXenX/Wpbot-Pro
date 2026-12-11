@@ -170,7 +170,7 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
           follow("Instagram", "https://instagram.com/eryxenx.dev", "ig", icon.instagram) +
           follow("Facebook", "https://facebook.com/eryxenx.xyz", "fb", icon.facebook) +
           follow("Telegram", "https://t.me/eryxenx", "tg", icon.telegram) +
-          follow("YouTube @Eryxenx", "https://youtube.com/@Eryxenx", "yt", icon.youtube) +
+          follow("YouTube", "https://youtube.com/@Eryxenx", "yt", icon.youtube) +
           `</div><div class="foot">Uptime ${upText} · v1.0.0 · github.com/EryXenX/Wpbot-Pro</div>` +
           `</div></body></html>`
       );
