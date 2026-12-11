@@ -3,7 +3,6 @@ const MAX_SUBJECT = 100;
 export default {
   config: {
     name: "groupname",
-    aliases: ["setgroupname", "gcname"],
     category: "group",
     description: "Change the group name (admin only)",
     usage: "groupname <new name>",

@@ -1,7 +1,6 @@
 export default {
   config: {
     name: "download",
-    aliases: ["dl"],
     category: "media",
     description: "Download video/audio from a link (coming soon)",
     usage: "download <link>",

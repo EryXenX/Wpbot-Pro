@@ -5,7 +5,6 @@ import { getQuoted } from "../../func/utils.js";
 export default {
   config: {
     name: "sticker",
-    aliases: ["s"],
     category: "media",
     description: "Make a sticker by replying to an image",
     usage: "Reply to an image: sticker",

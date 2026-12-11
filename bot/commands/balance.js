@@ -3,7 +3,7 @@ import { formatMoney, getMentioned, jidNumber } from "../../func/utils.js";
 export default {
   config: {
     name: "balance",
-    aliases: ["bal", "money"],
+    aliases: ["bal"],
     category: "economy",
     description: "Check your (or a mentioned user's) balance",
     usage: "balance [@user]",

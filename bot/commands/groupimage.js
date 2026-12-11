@@ -3,7 +3,6 @@ import { applyPicture } from "../../func/set-picture.js";
 export default {
   config: {
     name: "groupimage",
-    aliases: ["setgroupimage", "gcimage"],
     category: "group",
     description: "Change the group picture (admin only, reply to an image)",
     usage: "Reply to an image: groupimage",

@@ -1,7 +1,7 @@
 export default {
   config: {
     name: "up",
-    aliases: ["uptime"],
+    aliases: ["uptime", "status", "sysinfo"],
     category: "general",
     description: "Bot uptime and status",
     usage: "up",

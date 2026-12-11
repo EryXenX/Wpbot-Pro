@@ -5,7 +5,6 @@ const MAX_MENTIONS = 512;
 export default {
   config: {
     name: "tagall",
-    aliases: ["tag"],
     category: "group",
     description: "Mention everyone in the group (admin only)",
     usage: "tagall [message]",

@@ -3,6 +3,7 @@ import { formatMoney } from "../../func/utils.js";
 export default {
   config: {
     name: "daily",
+    aliases: ["claim"],
     category: "economy",
     description: "Claim daily free coins (once every 24 hours)",
     usage: "daily",

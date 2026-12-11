@@ -3,7 +3,6 @@ import { isGroup } from "../../func/utils.js";
 export default {
   config: {
     name: "tid",
-    aliases: ["threadid", "groupid"],
     category: "general",
     description: "JID of this chat/group (thread ID)",
     usage: "tid",

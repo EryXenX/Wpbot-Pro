@@ -3,7 +3,6 @@ import { jidNumber } from "../../func/utils.js";
 export default {
   config: {
     name: "groupinfo",
-    aliases: ["boxinfo", "gcinfo"],
     category: "group",
     description: "Group info: name, description, member and admin list",
     usage: "groupinfo",

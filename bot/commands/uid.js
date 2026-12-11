@@ -3,7 +3,6 @@ import { getMentioned, getQuoted, jidNumber, toJid } from "../../func/utils.js";
 export default {
   config: {
     name: "uid",
-    aliases: ["userid"],
     category: "general",
     description: "Your / a mentioned user's WhatsApp number and JID",
     usage: "uid [@user]",

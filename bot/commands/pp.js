@@ -3,7 +3,6 @@ import { getMentioned, getQuoted, isGroup, jidNumber, toJid } from "../../func/u
 export default {
   config: {
     name: "pp",
-    aliases: ["profilepic"],
     category: "general",
     description: "Your / a mentioned user's / the group's profile picture",
     usage: "pp [@user] | pp group",

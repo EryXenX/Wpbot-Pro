@@ -1,7 +1,6 @@
 export default {
   config: {
     name: "out",
-    aliases: ["leave"],
     category: "group",
     description: "Bot leaves the group (admin only, confirm required)",
     usage: "out confirm",

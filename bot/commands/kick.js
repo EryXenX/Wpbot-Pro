@@ -4,7 +4,6 @@ import { jidNumber } from "../../func/utils.js";
 export default {
   config: {
     name: "kick",
-    aliases: ["remove"],
     category: "group",
     description: "Remove a member from the group (admin only)",
     usage: "kick @user | reply to kick | kick 8801XXXXXXXXX",

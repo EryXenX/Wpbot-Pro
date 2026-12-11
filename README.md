@@ -84,7 +84,7 @@ dashboard/health port, session state, then connecting/connected. Example:
 ==================================================
 [15:22:55] [ INFO] Prefix: / | Language: en | Timezone: Asia/Dhaka
 [15:22:55] [  OK ] Database ready: sqlite
-[15:22:56] [  OK ] Commands loaded: 184 (22 native + 162 scripts, 172 unique names)
+[15:22:56] [  OK ] Commands loaded: 185 (23 native + 162 scripts, 172 unique names)
 [15:22:56] [  OK ] Events loaded: 6
 [15:22:56] [ INFO] Anti-ban: ON (warmup 7d, quiet 0min) | Humanizer: ON (reply delay 1-2s)
 [15:22:56] [  OK ] Session found: saved login (8801*****24)
