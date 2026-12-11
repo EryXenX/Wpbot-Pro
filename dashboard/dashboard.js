@@ -19,7 +19,8 @@ function tokenOk(given, expected) {
 
 export function startDashboard({ config, commands, startedAt, logger, getStatus, uptimeIntervalMs = 30000 }) {
   const dashOn = config.dashBoard?.enable && config.dashboardToken;
-  const uptimeOn = config.serverUptime?.enable;
+  const onRender = !!(process.env.RENDER || process.env.RENDER_EXTERNAL_URL || process.env.RENDER_EXTERNAL_HOSTNAME);
+  const uptimeOn = config.serverUptime?.enable || onRender;
   const socketCfg = config.serverUptime?.socket || {};
   const socketOn = !!(uptimeOn && socketCfg.enable && socketCfg.verifyToken);
   if (config.dashBoard?.enable && !config.dashboardToken) {
@@ -29,7 +30,7 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
     logger?.warn?.("serverUptime.socket.enable=true but verifyToken/UPTIME_SOCKET_TOKEN missing — SSE channel not started");
   }
   if (!dashOn && !uptimeOn) return null;
-  const port = dashOn ? config.dashBoard.port ?? 12001 : config.serverUptime.port ?? 3001;
+  const port = Number(process.env.PORT) || (dashOn ? config.dashBoard.port ?? 12001 : config.serverUptime.port ?? 3001);
   const channel = /^[A-Za-z0-9_-]+$/.test(socketCfg.channelName || "")
     ? socketCfg.channelName : "uptime";
   const uptimePayload = () =>

@@ -91,6 +91,13 @@ On Railway, just connect the repo — it builds from the `Dockerfile` automatica
 the session is wiped on every redeploy and you'll have to scan the QR again. Set the
 `SESSION_DIR=/app/session`, `DATA_DIR=/app/data` variables to match the volume.
 
+**Render (free):** New → Web Service → connect this repo → Runtime: Docker → deploy.
+No extra setup needed: on Render the bot automatically binds Render's `PORT`, serves
+`/health`, and pings its own public URL every 10 minutes so the free instance does not
+spin down after 15 idle minutes. Note: staying awake 24/7 uses up Render's free monthly
+instance hours, and free instances have no persistent disk, so the session is lost on
+redeploy/restart and pairing is needed again.
+
 ---
 
 ## ◈ Commands

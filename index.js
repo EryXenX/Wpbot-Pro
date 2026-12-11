@@ -87,15 +87,21 @@ function startTimers() {
       await fetch(url);
     } catch {}
   };
-  if (config.keepAlive?.enable) {
+  const onRender = !!(process.env.RENDER || process.env.RENDER_EXTERNAL_URL || process.env.RENDER_EXTERNAL_HOSTNAME);
+  if (config.keepAlive?.enable || onRender) {
     const url =
-      config.keepAlive.url ||
+      config.keepAlive?.url ||
       (process.env.RENDER_EXTERNAL_URL
-        ? process.env.RENDER_EXTERNAL_URL + (config.keepAlive.path || "/health")
+        ? process.env.RENDER_EXTERNAL_URL.replace(/\/$/, "") + (config.keepAlive?.path || "/health")
         : process.env.RENDER_EXTERNAL_HOSTNAME
-          ? `https://${process.env.RENDER_EXTERNAL_HOSTNAME}${config.keepAlive.path || "/health"}`
+          ? `https://${process.env.RENDER_EXTERNAL_HOSTNAME}${config.keepAlive?.path || "/health"}`
           : "");
-    if (url) setInterval(() => ping(url), (config.keepAlive.interval || 10) * 60000).unref?.();
+    if (url) {
+      const minutes = Math.min(config.keepAlive?.interval || 10, 10);
+      setTimeout(() => ping(url), 60000).unref?.();
+      setInterval(() => ping(url), minutes * 60000).unref?.();
+      logger.info({ url, minutes }, "keepAlive self-ping scheduled");
+    }
   }
   const uptimeUrl = config.autoUptime?.url || process.env.API_SERVER_EXTERNAL ||
     (process.env.REPL_SLUG && process.env.REPL_OWNER ? `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co` : "");
