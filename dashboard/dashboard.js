@@ -79,10 +79,10 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
         `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
           `<meta name="viewport" content="width=device-width,initial-scale=1">` +
           `<meta http-equiv="refresh" content="5">` +
-          `<title>${esc(config.botName)}</title><style>` +
+          `<title>${esc(config.botName)}</title><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20128%20128%22%3E%0A%20%20%3Cpath%20fill%3D%22%2325D366%22%20d%3D%22M64%206a58%2058%200%200%200-50%2088.5L6%20122l28.3-7.4A58%2058%200%201%200%2064%206z%22/%3E%0A%20%20%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M64%2018a46%2046%200%200%200-39.6%2070.2l-4.9%2017.3%2017.8-4.7A46%2046%200%201%200%2064%2018z%22%20opacity%3D%22.18%22/%3E%0A%20%20%3Ctext%20x%3D%2264%22%20y%3D%2282%22%20font-family%3D%22Arial%2CHelvetica%2Csans-serif%22%20font-size%3D%2256%22%20font-weight%3D%22800%22%20fill%3D%22%23fff%22%20text-anchor%3D%22middle%22%3EW%3C/text%3E%0A%3C/svg%3E"><style>` +
           `*{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:0;padding:20px 14px;background:#0b141a;color:#e9edef}` +
           `.wrap{max-width:420px;margin:0 auto;padding:22px;background:#111b21;border:1px solid #222d34;border-radius:20px}` +
-          `.head{text-align:center}.logo{width:64px;height:64px;margin:0 auto;border-radius:18px;background:#25d366;display:flex;align-items:center;justify-content:center;color:#fff;font-size:30px;font-weight:800}` +
+          `.head{text-align:center}.logo{display:flex;justify-content:center}` +
           `h1{margin:12px 0 2px;font-size:26px}.sub{margin:0;color:#8696a0;font-size:13px}` +
           `.pill{display:inline-block;margin-top:10px;padding:4px 12px;border-radius:999px;background:#25d36622;color:#25d366;font-size:12px;font-weight:700}` +
           `.codebox{margin:18px 0;padding:16px;text-align:center;border:2px dashed #2a3942;border-radius:16px}` +
@@ -94,7 +94,11 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
           `.follow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}` +
           `.btn{display:block;text-align:center;padding:11px;border-radius:12px;background:#25d366;color:#06281a;font-weight:700;text-decoration:none;font-size:14px}` +
           `.foot{text-align:center;font-size:12px;color:#8696a0}</style></head><body><div class="wrap">` +
-          `<div class="head"><div class="logo">W</div><h1>${esc(config.botName)}</h1>` +
+          `<div class="head"><div class="logo"><svg width="72" height="72" role="img" aria-label="Wpbot-Pro logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <path fill="#25D366" d="M64 6a58 58 0 0 0-50 88.5L6 122l28.3-7.4A58 58 0 1 0 64 6z"/>
+  <path fill="#fff" d="M64 18a46 46 0 0 0-39.6 70.2l-4.9 17.3 17.8-4.7A46 46 0 1 0 64 18z" opacity=".18"/>
+  <text x="64" y="82" font-family="Arial,Helvetica,sans-serif" font-size="56" font-weight="800" fill="#fff" text-anchor="middle">W</text>
+</svg></div><h1>${esc(config.botName)}</h1>` +
           `<p class="sub">WhatsApp Bot by EryXenX</p>` +
           `<span class="pill">&#9679; ${connected ? "Connected" : "Waiting for pairing"}</span></div>` +
           `<div class="codebox">` +
