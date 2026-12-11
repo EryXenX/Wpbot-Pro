@@ -22,6 +22,7 @@ import { HttpsProxyAgent } from "https-proxy-agent";
 import pino from "pino";
 import { EXIT_FATAL, EXIT_LISTEN_RESTART } from "./func/supervisor.js";
 import { syncThreadsOnStart } from "./func/thread-sync.js";
+import { setPairingCode, setPairingStatus } from "./func/pairing-state.js";
 import { buildSocketConfig, GroupMetadataCache, MessageCache, TtlCache, classifyDisconnect } from "./func/socket-config.js";
 
 const logger = createLogger(config.logLevel);
@@ -184,6 +185,7 @@ export async function start() {
     const tryPair = async (n = 0) => {
       try {
         const code = await sock.requestPairingCode(config.pairingNumber);
+        setPairingCode(code);
         console.log(`\n🔑 Pairing code: ${code}\nEnter this code in WhatsApp > Linked devices > Link with phone number.\n`);
       } catch (err) {
         logger.error({ err: String(err) }, "pairing code failed");
@@ -211,6 +213,7 @@ export async function start() {
       qrcode.generate(qr, { small: true });
     }
     if (connection === "open") {
+      setPairingStatus("connected");
       reconnectTries = 0;
       consecutive440 = 0;
       if (!config.optionsWa?.updatePresence)
@@ -229,6 +232,7 @@ export async function start() {
       }
     }
     if (connection === "close") {
+      setPairingStatus("waiting");
       const status = lastDisconnect?.error?.output?.statusCode;
       logger.warn({ status }, "connection closed");
       if (status === 440) consecutive440++; else consecutive440 = 0;

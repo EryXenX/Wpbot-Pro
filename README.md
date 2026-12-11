@@ -53,8 +53,11 @@ If QR scanning is difficult, use a pairing code:
 PAIRING_NUMBER=8801XXXXXXXXX npm start
 ```
 
-An 8-digit code will appear in the log → WhatsApp → Linked devices →
-enter it in **Link with phone number**.
+An 8-digit code will appear in the log and on the live link root page
+(for example `https://wpbot.onrender.com/`) → WhatsApp → Linked devices →
+enter it in **Link with phone number**. The page auto-refreshes and shows
+**Connected** after login. Anyone with the link can see the code while it is
+waiting, so do not share the link during pairing.
 
 > `session/` is a login secret — never commit it to git.
 > `.githooks/pre-commit` blocks this:

@@ -1,5 +1,6 @@
 import http from "node:http";
 import crypto from "node:crypto";
+import { pairingState } from "../func/pairing-state.js";
 
 function sendJson(res, code, obj) {
   res.writeHead(code, { "content-type": "application/json" });
@@ -20,7 +21,7 @@ function tokenOk(given, expected) {
 export function startDashboard({ config, commands, startedAt, logger, getStatus, uptimeIntervalMs = 30000 }) {
   const dashOn = config.dashBoard?.enable && config.dashboardToken;
   const onRender = !!(process.env.RENDER || process.env.RENDER_EXTERNAL_URL || process.env.RENDER_EXTERNAL_HOSTNAME);
-  const uptimeOn = config.serverUptime?.enable || onRender;
+  const uptimeOn = config.serverUptime?.enable || onRender || !!process.env.PORT;
   const socketCfg = config.serverUptime?.socket || {};
   const socketOn = !!(uptimeOn && socketCfg.enable && socketCfg.verifyToken);
   if (config.dashBoard?.enable && !config.dashboardToken) {
@@ -59,6 +60,36 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
       req.on("close", () => { clearInterval(timer); sseClients--; });
       return;
     }
+    if (url.pathname === "/") {
+      const connected = pairingState.status === "connected";
+      const code = pairingState.code;
+      const shown = code ? esc(code.replace(/(.{4})(?=.)/g, "$1-")) : "";
+      const updated = new Date(pairingState.updatedAt).toISOString().replace("T", " ").slice(0, 19) + " UTC";
+      res.writeHead(200, {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+      });
+      return res.end(
+        `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
+          `<meta name="viewport" content="width=device-width,initial-scale=1">` +
+          `<meta http-equiv="refresh" content="5">` +
+          `<title>${esc(config.botName)}</title>` +
+          `<style>body{font-family:system-ui,sans-serif;margin:2rem 1rem;text-align:center}` +
+          `.code{font-size:2.6rem;font-weight:700;letter-spacing:.15em;margin:1rem 0;user-select:all}` +
+          `.ok{color:#128c4a;font-size:1.4rem;font-weight:700}</style></head><body>` +
+          `<h1>${esc(config.botName)}</h1>` +
+          (connected
+            ? `<p class="ok">Connected</p>`
+            : code
+              ? `<p>Pairing code</p><div class="code">${shown}</div>` +
+                `<p>WhatsApp &gt; Linked devices &gt; Link with phone number</p>`
+              : `<p>Waiting for pairing code...</p>`) +
+          `<p>Status: ${esc(pairingState.status)} · Updated: ${esc(updated)}</p>` +
+          `</body></html>`
+      );
+    }
     if (!dashOn) return sendJson(res, 404, { error: "not found" });
     const token = req.headers["x-dashboard-token"] || url.searchParams.get("token") || "";
     if (!tokenOk(token, config.dashboardToken)) return sendJson(res, 401, { error: "unauthorized" });
@@ -75,7 +106,7 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
         ...(getStatus ? getStatus() : {}),
       });
     }
-    if (url.pathname === "/") {
+    if (url.pathname === "/dashboard") {
       const names = [...new Set([...(commands?.values() || [])].map((c) => c.config.name))].sort();
       const up = Math.floor((Date.now() - startedAt) / 1000);
       const upText = `${Math.floor(up / 3600)}h ${Math.floor((up % 3600) / 60)}m ${up % 60}s`;
