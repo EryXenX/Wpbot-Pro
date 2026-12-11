@@ -1,6 +1,6 @@
 # Wpbot-Pro
 
-<p align="center"><img src="assets/logo.svg" alt="Wpbot-Pro logo" width="140"></p>
+<p align="center"><img src="dashboard/assets/logo.svg" alt="Wpbot-Pro logo" width="140"></p>
 
 ![Version](https://img.shields.io/badge/Version-1.0.0-0E7C86?style=for-the-badge&logo=github&logoColor=white)
 ![Node](https://img.shields.io/badge/Node.js-20%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
