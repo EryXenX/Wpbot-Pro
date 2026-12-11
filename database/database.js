@@ -122,13 +122,14 @@ export async function createDatabase(config, logger) {
     else if (type === "mongodb") backend = new MongoBackend(config.database.uriMongodb);
     else backend = new SqliteBackend(config.dataDir);
     await backend.init();
-    logger?.info?.({ type }, "database ready");
+    logger?.success?.(`Database ready: ${type}`);
     return backend;
   } catch (err) {
     if (type === "sqlite") throw err;
-    logger?.warn?.({ err: String(err), type }, "database init fail, sqlite fallback");
+    logger?.warn?.(`Database ${type} failed (${err}) - falling back to sqlite`);
     const fb = new SqliteBackend(config.dataDir);
     await fb.init();
+    logger?.success?.("Database ready: sqlite (fallback)");
     return fb;
   }
 }

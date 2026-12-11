@@ -59,18 +59,18 @@ export async function runSupervisor({
         let done = false;
         const finish = (v) => { if (!done) { done = true; resolve(v); } };
         child.on("exit", (c, s) => finish({ code: c, signal: s }));
-        child.on("error", (err) => { log(`[supervisor] spawn error: ${err.message}`); finish({ code: 1, signal: null }); });
+        child.on("error", (err) => { log(`[Supervisor] Failed to start bot: ${err.message}`); finish({ code: 1, signal: null }); });
       });
       const decision = decideRestart({
         code, signal, crashTimes, now: nowFn(), ranMs: nowFn() - startedAt, stopping, opts,
       });
       crashTimes = decision.crashTimes;
       if (!decision.restart) {
-        if (decision.reason === "fatal") log("[supervisor] fatal exit (logout/ban/pid-lock) — will not restart");
-        else if (decision.reason === "budget") log("[supervisor] crash restart budget exhausted — bot stopped, check log");
+        if (decision.reason === "fatal") log("[Supervisor] Bot stopped (logout/ban/already running) - will not restart");
+        else if (decision.reason === "budget") log("[Supervisor] Too many crashes - bot stopped, check the log above");
         return code ?? 1;
       }
-      log(`[supervisor] restart (${decision.reason}) in ${Math.round(decision.delayMs / 1000)}s…`);
+      log(`[Supervisor] Restarting bot in ${Math.round(decision.delayMs / 1000)}s (reason: ${decision.reason})`);
       await sleepFn(decision.delayMs);
       if (stopping) return code ?? 0;
     }

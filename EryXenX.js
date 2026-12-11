@@ -10,5 +10,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const root = path.dirname(fileURLToPath(import.meta.url));
   runSupervisor({ args: [path.join(root, "index.js")] })
     .then((code) => process.exit(code))
-    .catch((err) => { console.error("[supervisor]", err); process.exit(1); });
+    .catch((err) => { console.error(`[Supervisor] ${err?.stack || err}`); process.exit(1); });
 }

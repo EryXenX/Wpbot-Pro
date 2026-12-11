@@ -25,10 +25,10 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
   const socketCfg = config.serverUptime?.socket || {};
   const socketOn = !!(uptimeOn && socketCfg.enable && socketCfg.verifyToken);
   if (config.dashBoard?.enable && !config.dashboardToken) {
-    logger?.warn?.("dashBoard.enable=true but env DASHBOARD_TOKEN missing — dashboard not started");
+    logger?.warn?.("Dashboard enabled but DASHBOARD_TOKEN env missing - dashboard not started");
   }
   if (uptimeOn && socketCfg.enable && !socketCfg.verifyToken) {
-    logger?.warn?.("serverUptime.socket.enable=true but verifyToken/UPTIME_SOCKET_TOKEN missing — SSE channel not started");
+    logger?.warn?.("Uptime socket enabled but UPTIME_SOCKET_TOKEN missing - socket channel not started");
   }
   if (!dashOn && !uptimeOn) return null;
   const port = Number(process.env.PORT) || (dashOn ? config.dashBoard.port ?? 12001 : config.serverUptime.port ?? 3001);
@@ -85,7 +85,7 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
         pairingState.needsNumber = false;
         res.writeHead(303, { location: "/" });
         res.end();
-        try { await onPairingNumber(number); } catch (err) { logger?.warn?.({ err: String(err) }, "pairing request failed"); }
+        try { await onPairingNumber(number); } catch (err) { logger?.warn?.(`Pairing request failed: ${err}`); }
       });
       return;
     }
@@ -227,7 +227,7 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
     }
     return sendJson(res, 404, { error: "not found" });
   });
-  server.listen(port, () => logger?.info?.({ port }, "dashboard/health server started"));
-  server.on("error", (err) => logger?.warn?.({ err: String(err) }, "dashboard server error"));
+  server.listen(port, () => logger?.success?.(`Dashboard/health server: http://localhost:${port} (health: /health)`));
+  server.on("error", (err) => logger?.error?.(`Dashboard/health server error: ${err}`));
   return server;
 }

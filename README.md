@@ -71,6 +71,26 @@ are rate-limited per IP.
 > `.githooks/pre-commit` blocks this:
 > `git config core.hooksPath .githooks`
 
+### Startup logs
+
+On start the bot prints a banner and a plain-text summary (no JSON): prefix,
+language, database, commands/events loaded, anti-ban/humanizer status,
+dashboard/health port, session state, then connecting/connected. Example:
+
+```text
+==================================================
+  Wpbot-Pro v1.0.0
+  WhatsApp Bot by EryXenX
+==================================================
+[15:22:55] [ INFO] Prefix: / | Language: en | Timezone: Asia/Dhaka
+[15:22:55] [  OK ] Database ready: sqlite
+[15:22:56] [  OK ] Commands loaded: 184 (22 native + 162 scripts, 172 unique names)
+[15:22:56] [  OK ] Events loaded: 6
+[15:22:56] [ INFO] Anti-ban: ON (warmup 7d, quiet 30min) | Humanizer: ON (reply delay 1-2s)
+[15:22:56] [  OK ] Session found: saved login (8801*****24)
+[15:22:56] [ INFO] Connecting to WhatsApp...
+```
+
 ---
 
 ## ◈ Running the Bot

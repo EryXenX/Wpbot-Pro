@@ -16,7 +16,6 @@ import { GoatBotCompat } from "./bot/goatbot/index.js";
 import { AntiBan } from "./func/antiban.js";
 import { createDatabase } from "./database/database.js";
 import { startDashboard } from "./dashboard/dashboard.js";
-import { getLang } from "./func/lang.js";
 import { createLogger } from "./logger/logger.js";
 import { HttpsProxyAgent } from "https-proxy-agent";
 import pino from "pino";
@@ -25,8 +24,37 @@ import { syncThreadsOnStart } from "./func/thread-sync.js";
 import { setPairingCode, setPairingStatus, setNeedsNumber, setMaskedNumber, pairingState } from "./func/pairing-state.js";
 import { buildSocketConfig, GroupMetadataCache, MessageCache, TtlCache, classifyDisconnect } from "./func/socket-config.js";
 
-const logger = createLogger(config.logLevel);
+const logger = createLogger(config.logLevel, {}, config.timeZone);
 const startedAt = Date.now();
+const VERSION = (() => {
+  try { return JSON.parse(fs.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version || "1.0.0"; }
+  catch { return "1.0.0"; }
+})();
+const maskNumber = (value) => {
+  const digits = String(value || "").split("@")[0].split(":")[0].replace(/\D/g, "");
+  return digits.length > 6 ? `${digits.slice(0, 4)}*****${digits.slice(-2)}` : digits ? "*****" : "";
+};
+const DISCONNECT_REASONS = {
+  401: "logged out / session revoked",
+  402: "payment required",
+  403: "forbidden - account may be banned",
+  406: "not acceptable",
+  408: "connection timed out",
+  411: "multi-device mismatch",
+  428: "connection closed",
+  440: "connection replaced by another session",
+  500: "bad session",
+  503: "service unavailable",
+  515: "restart required",
+};
+function printBanner() {
+  console.log("");
+  console.log("==================================================");
+  console.log(`  ${config.botName} v${VERSION}`);
+  console.log("  WhatsApp Bot by EryXenX");
+  console.log("==================================================");
+  logger.info(`Prefix: ${config.prefix} | Language: ${config.language} | Timezone: ${config.timeZone}`);
+}
 let reconnectTries = 0;
 let consecutive440 = 0;
 let cachedWaVersion;
@@ -42,7 +70,7 @@ async function requestPairingFor(number, sock = currentSock) {
   if (!sock || sock.authState.creds.registered) return;
   const code = await sock.requestPairingCode(number);
   setPairingCode(code);
-  console.log(`\n🔑 Pairing code: ${code}\nEnter this code in WhatsApp > Linked devices > Link with phone number.\n`);
+  logger.success(`Pairing code: ${code} - enter it in WhatsApp > Linked devices > Link with phone number`);
 }
 let timersStarted = false;
 
@@ -72,7 +100,7 @@ async function notifyListenError(text) {
       });
     }
   } catch (err) {
-    logger.warn({ err: String(err) }, "notiWhenListenError failed");
+    logger.warn(`Listen-error notification failed: ${err}`);
   }
 }
 
@@ -82,7 +110,7 @@ function startTimers() {
   const t = config.autoRestart?.time;
   if (typeof t === "number" && t > 0) {
     setTimeout(() => process.exit(0), t).unref?.();
-    logger.info({ ms: t }, "autoRestart scheduled");
+    logger.info(`Auto-restart scheduled in ${Math.round(t / 60000)} min`);
   } else if (typeof t === "string" && /^\S+ \S+ \* \* \*$/.test(t.trim())) {
     const [m, h] = t.trim().split(/\s+/).map(Number);
     const check = () => {
@@ -90,7 +118,7 @@ function startTimers() {
       if (now.getHours() === h && now.getMinutes() === m) process.exit(0);
     };
     setInterval(check, 30000).unref?.();
-    logger.info({ cron: t }, "autoRestart cron scheduled");
+    logger.info(`Auto-restart scheduled daily (${t})`);
   }
   const ping = async (url) => {
     try {
@@ -110,7 +138,7 @@ function startTimers() {
       const minutes = Math.min(config.keepAlive?.interval || 10, 10);
       setTimeout(() => ping(url), 60000).unref?.();
       setInterval(() => ping(url), minutes * 60000).unref?.();
-      logger.info({ url, minutes }, "keepAlive self-ping scheduled");
+      logger.info(`Keep-alive self-ping every ${minutes} min`);
     }
   }
   const uptimeUrl = config.autoUptime?.url || process.env.API_SERVER_EXTERNAL ||
@@ -134,13 +162,16 @@ function startTimers() {
 }
 
 export async function start() {
-
+  if (!start._banner) {
+    start._banner = true;
+    printBanner();
+  }
   if (!start._locked) {
     start._locked = true;
     try {
       const pidFile = ".bot.pid";
       const old = Number(fs.readFileSync(pidFile, "utf8")) || 0;
-      if (old && old !== process.pid) { try { process.kill(old, 0); console.log(`❌ Bot already running (pid ${old})`); process.exit(EXIT_FATAL); } catch {} }
+      if (old && old !== process.pid) { try { process.kill(old, 0); logger.error(`Bot already running (pid ${old}) - stop it first`); process.exit(EXIT_FATAL); } catch {} }
       fs.writeFileSync(pidFile, String(process.pid));
       process.on("exit", () => { try { fs.unlinkSync(pidFile); } catch {} });
     } catch {}
@@ -148,9 +179,10 @@ export async function start() {
     try {
       const custom = await import("./bot/custom.js");
       await custom.default?.({ config, logger });
-    } catch (err) { logger.warn({ err: String(err) }, "bot/custom.js failed"); }
+    } catch (err) { logger.warn(`bot/custom.js failed: ${err}`); }
   }
   const commands = await loadCommands();
+  const nativeNames = new Set([...commands.values()].map((c) => c.config.name.toLowerCase()));
   if (!start._db) start._db = await createDatabase(config, logger);
   const store = new Store(config.dataDir, start._db);
   await store.initFromBackend();
@@ -163,21 +195,34 @@ export async function start() {
     await start._goat.load();
   }
   const goat = start._goat;
+  if (!start._summary) {
+    start._summary = true;
+    const scriptNames = new Set([...goat.commands.values()].map((m) => m.config.name.toLowerCase()));
+    const unique = new Set([...nativeNames, ...scriptNames]).size;
+    const total = nativeNames.size + scriptNames.size;
+    logger.success(`Commands loaded: ${total} (${nativeNames.size} native + ${scriptNames.size} scripts${unique < total ? `, ${unique} unique names` : ""})`);
+    logger.success(`Events loaded: ${goat.eventCommands.size}`);
+    if (goat.loadErrors?.length) logger.warn(`${goat.loadErrors.length} script(s) failed to load - see warnings above`);
+    const h = config.humanizer || {};
+    const delaySec = h.enable === false ? "" : ` (reply delay ${(h.delayMs || 0) / 1000}-${((h.delayMs || 0) + (h.delayJitterMs || 0)) / 1000}s)`;
+    logger.info(`Anti-ban: ${config.antiBan?.enable === false ? "OFF" : `ON (warmup ${config.antiBan?.warmup?.days ?? 7}d, quiet ${config.antiBan?.newPairingQuietMinutes ?? 30}min)`} | Humanizer: ${h.enable === false ? "OFF" : `ON${delaySec}`}`);
+  }
   if (!dashboardStarted) {
     dashboardStarted = true;
-    startDashboard({ config, commands, startedAt, logger, getStatus: () => ({ warmup: antiban.inWarmup() }),
+    const dashServer = startDashboard({ config, commands, startedAt, logger, getStatus: () => ({ warmup: antiban.inWarmup() }),
       onPairingNumber: async (number) => {
         submittedNumber = number;
         setMaskedNumber(number);
         await requestPairingFor(number);
       } });
+    if (!dashServer) logger.info("Dashboard/health: OFF (set PORT env or enable dashBoard in config.json)");
     startTimers();
     if (config.autoLoadScripts?.enable) {
       for (const dir of ["scripts/cmds", "scripts/events"]) {
         try {
           fs.watch(dir, { recursive: false }, async () => {
-            logger.info({ dir }, "autoLoadScripts: reload");
-            await goat.load().catch((e) => logger.warn({ err: String(e) }, "reload failed"));
+            logger.info(`Scripts changed in ${dir} - reloading`);
+            await goat.load().catch((e) => logger.warn(`Script reload failed: ${e}`));
           });
         } catch {}
       }
@@ -185,6 +230,12 @@ export async function start() {
   }
 
   const { state, saveCreds } = await useMultiFileAuthState(config.sessionDir);
+  if (state.creds.registered) {
+    const me = maskNumber(state.creds.me?.id);
+    logger.success(`Session found: saved login${me ? ` (${me})` : ""}`);
+  } else {
+    logger.warn("Session: none - waiting for pairing/QR login");
+  }
   if (cachedWaVersion === undefined)
     cachedWaVersion = (await fetchLatestBaileysVersion().catch(() => ({}))).version || null;
   const agent = config.proxy ? new HttpsProxyAgent(config.proxy) : undefined;
@@ -199,18 +250,19 @@ export async function start() {
   const pairNumber = config.pairingNumber || submittedNumber;
   if (pairNumber && !sock.authState.creds.registered) {
     setMaskedNumber(pairNumber);
+    logger.info(`Pairing number set (${maskNumber(pairNumber)}) - requesting pairing code...`);
     const tryPair = async (n = 0) => {
       try {
         await requestPairingFor(pairNumber, sock);
       } catch (err) {
-        logger.error({ err: String(err) }, "pairing code failed");
+        logger.error(`Pairing code request failed: ${err}`);
         if (n < 2) setTimeout(() => tryPair(n + 1), 30000);
       }
     };
     setTimeout(() => tryPair(), 3000);
   } else if (!sock.authState.creds.registered) {
     setNeedsNumber(true);
-    console.log("\n📱 Open the live link and enter the WhatsApp number to get a pairing code.\n");
+    logger.warn("Waiting for pairing: open the live link and enter the WhatsApp number to get a pairing code");
   }
 
   goat.setSock(sock);
@@ -218,7 +270,7 @@ export async function start() {
 
   if (config.restartListen?.enable) {
     setTimeout(() => {
-      if (config.restartListen.logNoti) logger.info("restartListen: connection restart");
+      if (config.restartListen.logNoti) logger.info("Scheduled connection restart (restartListen)");
       restartListenPending = true;
       sock.end?.(new Error("restartListen"));
     }, config.restartListen.timeRestart || 3600000).unref?.();
@@ -227,9 +279,10 @@ export async function start() {
   sock.ev.on("connection.update", (update) => {
     const { connection, lastDisconnect, qr } = update;
     if (qr && !config.pairingNumber && !submittedNumber && !pairingState.needsNumber) {
-      console.log("\n📱 Scan this QR with WhatsApp (Linked devices):\n");
+      logger.info("Scan this QR with WhatsApp > Linked devices:");
       qrcode.generate(qr, { small: true });
     }
+    if (connection === "connecting") logger.info("Connecting to WhatsApp...");
     if (connection === "open") {
       setPairingStatus("connected");
       reconnectTries = 0;
@@ -237,8 +290,9 @@ export async function start() {
       if (!config.optionsWa?.updatePresence)
         sock.sendPresenceUpdate?.("unavailable").catch(() => {});
       if (antiban.inQuietPeriod())
-        console.log(`⏳ New pairing quiet period: no replies for another ${Math.ceil(antiban.quietRemainingMs() / 60000)} min (anti-ban, config antiBan.newPairingQuietMinutes)`);
-      console.log(`✅ ${getLang("login.online", config.botName, config.prefix)} — type ${config.prefix}menu to test.`);
+        logger.warn(`New pairing quiet period: no replies for another ${Math.ceil(antiban.quietRemainingMs() / 60000)} min (anti-ban)`);
+      const me = maskNumber(sock.user?.id);
+      logger.success(`Connected: ${config.botName} is online${me ? ` (${me})` : ""} - type ${config.prefix}menu to test`);
       if (config.applyNickNameToProfile && config.nickNameBot) {
         sock.updateProfileName(config.nickNameBot).catch(() => {});
       }
@@ -246,18 +300,18 @@ export async function start() {
       if (!start._threadSynced) {
         start._threadSynced = true;
         syncThreadsOnStart({ sock, goat, config, logger }).catch((err) =>
-          logger.warn({ err: String(err) }, "autoSyncWhenStart failed"));
+          logger.warn(`Thread sync on start failed: ${err}`));
       }
     }
     if (connection === "close") {
       setPairingStatus("waiting");
       const status = lastDisconnect?.error?.output?.statusCode;
-      logger.warn({ status }, "connection closed");
+      logger.warn(`Connection closed (status ${status ?? "unknown"}${DISCONNECT_REASONS[status] ? `: ${DISCONNECT_REASONS[status]}` : ""})`);
       if (status === 440) consecutive440++; else consecutive440 = 0;
       const verdict = classifyDisconnect(status, consecutive440);
 
       if (status === DisconnectReason.loggedOut || verdict.action === "stop") {
-        console.log(`❌ ${getLang("login.loggedOut", status)}`);
+        logger.error(`Logged out / banned (status ${status}) - bot stopped. Delete the session folder and pair again with a working number.`);
         notifyListenError(`WhatsApp bot logged out/banned (status ${status})`);
         process.exit(EXIT_FATAL);
       }
@@ -272,7 +326,7 @@ export async function start() {
       }
       const max = config.optionsWa?.reconnectMaxRetries ?? 10;
       if (!restartListenPending && reconnectTries >= max) {
-        console.log("❌ Reconnect limit reached.");
+        logger.error(`Reconnect limit reached (${max} tries) - restarting process`);
         listenRestart();
       }
       let delay;
@@ -286,8 +340,8 @@ export async function start() {
         const base = config.optionsWa?.reconnectBaseDelayMs || 5000;
         delay = Math.max(verdict.minDelayMs || 0, Math.min(base * 2 ** (reconnectTries - 1), 300000)) + Math.floor(Math.random() * 2000);
       }
-      console.log(`🔄 ${getLang("login.reconnecting", status, Math.round(delay / 1000), reconnectTries, max)}`);
-      setTimeout(() => start().catch((e) => logger.error(e)), delay);
+      logger.warn(`Reconnecting in ${Math.round(delay / 1000)}s (try ${reconnectTries}/${max})...`);
+      setTimeout(() => start().catch((e) => logger.error(`Reconnect failed: ${e}`)), delay);
     }
   });
 
@@ -296,7 +350,7 @@ export async function start() {
     for (const msg of messages) {
       if (msg.key && msg.message) messageCache.put(msg.key, msg.message);
       await handleMessage({ sock, msg, commands, store, startedAt, logger, goat, antiban }).catch((err) =>
-        logger.error({ err: String(err) }, "handleMessage failed")
+        logger.error(`Message handling failed: ${err}`)
       );
     }
   });
@@ -304,20 +358,20 @@ export async function start() {
   sock.ev.on("group-participants.update", async (update) => {
     groupCache.invalidate(update.id);
     await handleGroupParticipants({ sock, update, store, logger, goat, antiban }).catch((err) =>
-      logger.error({ err: String(err) }, "welcome failed")
+      logger.error(`Welcome/group event failed: ${err}`)
     );
   });
 
   sock.ev.on("groups.update", async (updates) => {
     for (const u of updates || []) groupCache.invalidate(u.id);
     await handleGroupUpdate({ sock, updates, goat, logger }).catch((err) =>
-      logger.error({ err: String(err) }, "group update failed"));
+      logger.error(`Group update failed: ${err}`));
   });
 
   sock.ev.on("messages.reaction", async (reactions) => {
     for (const reaction of reactions || []) {
       await handleReaction({ sock, reaction, goat, logger }).catch((err) =>
-        logger.error({ err: String(err) }, "reaction failed"));
+        logger.error(`Reaction handling failed: ${err}`));
     }
   });
 
@@ -326,7 +380,7 @@ export async function start() {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   start().catch((err) => {
-    console.error("Bot failed to start:", err);
+    logger.error(`Bot failed to start: ${err?.stack || err}`);
     process.exit(1);
   });
 }

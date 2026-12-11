@@ -10,7 +10,7 @@ export async function syncThreadsOnStart({ sock, goat, config, logger } = {}) {
   try {
     groups = await sock.groupFetchAllParticipating();
   } catch (err) {
-    logger?.warn?.({ err: String(err) }, "autoSyncWhenStart: group fetch failed");
+    logger?.warn?.(`Thread sync: group fetch failed: ${err}`);
     return { ...result, reason: "fetch-failed" };
   }
 
@@ -48,6 +48,6 @@ export async function syncThreadsOnStart({ sock, goat, config, logger } = {}) {
     }
   }
   goat.store.save();
-  logger?.info?.(result, "autoSyncWhenStart done");
+  logger?.info?.(`Thread sync done: ${JSON.stringify(result)}`);
   return result;
 }

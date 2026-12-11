@@ -44,7 +44,7 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
   if ((config.autoseen?.enable === true || config.optionsWa?.autoMarkRead === true) && !msg.key.fromMe && sock.readMessages)
     sock.readMessages([msg.key]).catch(() => {});
   if (shouldLog(config.logEvents, "message"))
-    logger?.info?.({ chatJid, sender, group }, "message");
+    logger?.info?.({ chat: chatJid, sender, group }, "Message received");
 
   const reply = (content) => {
     const payload = typeof content === "string" ? { text: content } : content;
@@ -115,7 +115,7 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
         return;
       }
     } catch (err) {
-      logger?.warn({ err: String(err) }, "anti-link failed (bot not admin?)");
+      logger?.warn(`Anti-link failed (bot not admin?): ${err}`);
     }
   }
 
@@ -131,7 +131,7 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
     try {
       if (await goat.handleMessage(msg)) return;
     } catch (err) {
-      logger?.error({ err: String(err) }, "goatbot command failed");
+      logger?.error(`Script command failed: ${err}`);
       await reply(`❌ ${err.message}`).catch(() => {});
       return;
     }
@@ -153,7 +153,7 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
   if (antiban) {
     const gate = antiban.checkCommand({ sender, chatJid, commandName: cmd.config.name, isOwner: owner });
     if (!gate.ok) {
-      logger?.info?.({ reason: gate.reason, cmd: cmd.config.name }, "anti-ban gate");
+      logger?.info?.(`Anti-ban gate blocked ${cmd.config.name}: ${gate.reason}`);
       return;
     }
   }
@@ -205,7 +205,7 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
       await goat.globalData.set("analytics", a, "data");
     }).catch(() => {});
   } catch (err) {
-    logger?.error({ err: String(err), cmd: parsed.name }, "command failed");
+    logger?.error(`Command ${parsed.name} failed: ${err}`);
     const stack = err.stack ? err.stack.split("\n").slice(0, 5).join("\n") : JSON.stringify(err, null, 2);
     await reply(L("handlerEvents.errorOccurred", formatTime(), cmd.config.name, stack)).catch(() => {});
   }
@@ -216,9 +216,9 @@ export async function handleGroupParticipants({ sock, update, store, logger, goa
 
   if (config.selfListenEvent === false && isSelfActor(sock, author)) return;
   if (shouldLog(config.logEvents, "event"))
-    logger?.info?.({ groupJid, action, participants }, "group-participants");
+    logger?.info?.({ group: groupJid, action, participants }, "Group participants update");
   if (goat) await goat.handleGroupParticipants(update).catch((err) =>
-    logger?.warn({ err: String(err) }, "goatbot event failed"));
+    logger?.warn(`Script event failed: ${err}`));
   const botNumber = jidNumber(sock.user?.id || "");
   const threadRec = goat?.store?.data?.threads?.[groupJid] || null;
   const meta = await (sock.__groupCache ? sock.__groupCache.fetch(sock, groupJid) : sock.groupMetadata?.(groupJid)).catch(() => null);
@@ -278,7 +278,7 @@ export async function handleGroupParticipants({ sock, update, store, logger, goa
           await send(groupJid, { image, caption: text, mentions: [jid] });
           sent = true;
         } catch (err) {
-          logger?.warn({ err: String(err) }, "welcome card failed, text fallback");
+          logger?.warn(`Welcome card failed, text fallback: ${err}`);
         }
       }
       if (!sent) await send(groupJid, { text, mentions: [jid] }).catch(() => {});
@@ -300,9 +300,9 @@ export async function handleReaction({ sock, reaction, goat, logger }) {
   if (config.selfListenEvent === false &&
       (reaction?.key?.fromMe || isSelfActor(sock, reaction?.key?.participant))) return;
   if (shouldLog(config.logEvents, "message_reaction"))
-    logger?.info?.({ emoji: reaction?.reaction?.text }, "reaction");
+    logger?.info?.(`Reaction received: ${reaction?.reaction?.text || ""}`);
   if (goat) await goat.handleReaction(reaction).catch((err) =>
-    logger?.error({ err: String(err) }, "goatbot onReaction failed"));
+    logger?.error(`Script onReaction failed: ${err}`));
   const ru = config.reactUnsend;
   if (!ru?.enable) return;
   const emoji = reaction?.reaction?.text;
@@ -313,7 +313,7 @@ export async function handleReaction({ sock, reaction, goat, logger }) {
   const targetKey = reaction.reaction.key;
   if (!targetKey) return;
   await sock.sendMessage(key.remoteJid, { delete: targetKey }).catch((err) =>
-    logger?.warn({ err: String(err) }, "reactUnsend failed (bot not admin?)"));
+    logger?.warn(`React-unsend failed (bot not admin?): ${err}`));
 }
 
 export async function handleGroupUpdate({ sock, updates, goat, logger }) {
@@ -321,6 +321,6 @@ export async function handleGroupUpdate({ sock, updates, goat, logger }) {
     const logMessageType = u.subject != null ? "log:thread-name"
       : u.desc != null ? "log:thread-description" : "log:thread-admins";
     if (goat) await goat.handleGroupUpdate?.({ ...u, logMessageType }).catch((err) =>
-      logger?.warn({ err: String(err) }, "goatbot group update failed"));
+      logger?.warn(`Script group update failed: ${err}`));
   }
 }

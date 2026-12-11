@@ -212,10 +212,10 @@ export class GoatBotCompat {
       }
     }
     for (const e of this.loadErrors) {
-      this.logger.warn?.(`[goatbot] ${e.file} failed to load: ${e.error}`);
+      this.logger.warn?.(`Script failed to load: ${e.file} - ${e.error}`);
     }
     const names = [...new Set([...this.commands.values()].map((m) => m.config.name))];
-    if (names.length) this.logger.log?.(`[goatbot] ${names.length} GoatBot commands loaded: ${names.join(", ")}`);
+    
     return { commands: names, events: [...this.eventCommands.keys()], errors: this.loadErrors };
   }
 
@@ -530,7 +530,7 @@ export class GoatBotCompat {
         const handler = await fn(this._context(mod, event, []));
         if (typeof handler === "function") await handler();
       } catch (err) {
-        this.logger.warn?.(`[goatbot] ${mod.config.name} event error: ${err.message}`);
+        this.logger.warn?.(`Event ${mod.config.name} error: ${err.message}`);
         await this.api.sendMessage(this._errText(event, "handlerEvents.errorOccurred5", mod.config.name, err), event.threadID).catch(() => {});
       }
     }
