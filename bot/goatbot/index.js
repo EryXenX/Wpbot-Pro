@@ -27,6 +27,7 @@ export class GoatBotCompat {
     this.onReaction = new Map();
     this.loadErrors = [];
     this.keyStore = new Map();
+    this.sentIds = new Set();
     this.names = new Map();
     this.cooldowns = new Map();
     this.seenThreads = new Set();
@@ -62,6 +63,7 @@ export class GoatBotCompat {
       keyStore: this.keyStore,
       nameOf: (id) => this.names.get(jidNumber(id)) || String(id),
       botNumber: () => jidNumber(this._sock?.user?.id || ""),
+      onSent: (id) => { if (id) { this.sentIds.add(String(id)); if (this.sentIds.size > 1000) this.sentIds.delete(this.sentIds.values().next().value); } },
     });
     this._installGlobals();
   }
@@ -345,6 +347,7 @@ export class GoatBotCompat {
       threadID: chatJid,
       messageID: msg.key.id,
       senderID,
+      fromMe: !!msg.key.fromMe,
       body: getText(msg),
       mentions,
       attachments,
@@ -364,7 +367,8 @@ export class GoatBotCompat {
   }
 
   async _roleOf(event) {
-    if (isOwner(event.senderID)) return 2;
+    if (event.fromMe || isOwner(event.senderID)) return 2;
+    if (event.senderID && event.senderID === jidNumber(this._sock?.user?.id || "")) return 2;
     if (event.isGroup && this._sock) {
       try {
         const meta = await this._sock.groupMetadata(event.threadID);
@@ -373,6 +377,13 @@ export class GoatBotCompat {
       } catch {}
     }
     return 0;
+  }
+
+  async _hook(fn, ms = 3000) {
+    let t;
+    try {
+      return await Promise.race([fn(), new Promise((_, rej) => { t = setTimeout(() => rej(new Error("hook timeout")), ms); })]);
+    } finally { clearTimeout(t); }
   }
 
   async handleMessage(msg) {
@@ -390,10 +401,10 @@ export class GoatBotCompat {
     for (const mod of new Set(this.commands.values())) {
       if (typeof mod.onAnyEvent !== "function") continue;
       try {
-        const handler = await mod.onAnyEvent(this._context(mod, event, args, { role }));
-        if (typeof handler === "function") await handler();
+        const handler = await this._hook(() => mod.onAnyEvent(this._context(mod, event, args, { role })));
+        if (typeof handler === "function") await this._hook(handler);
       } catch (err) {
-        await this.api.sendMessage(this._errText(event, "handlerEvents.errorOccurred7", mod.config.name, err), event.threadID, event.messageID).catch(() => {});
+        await this.api.sendMessage(this._errText(event, "handlerEvents.errorOccurred7", mod.config.name, err), event.threadID, event.messageID, { exempt: true }).catch(() => {});
       }
     }
 
@@ -418,7 +429,7 @@ export class GoatBotCompat {
       }
       if (await this._gate(event, mod.config.name, role)) return true;
       try { await mod.onReply(this._context(mod, event, args, { role, Reply })); }
-      catch (err) { await this.api.sendMessage(this._errText(event, "handlerEvents.errorOccurred3", mod.config.name, err), event.threadID, event.messageID).catch(() => {}); }
+      catch (err) { await this.api.sendMessage(this._errText(event, "handlerEvents.errorOccurred3", mod.config.name, err), event.threadID, event.messageID, { exempt: true }).catch(() => {}); }
       return true;
     }
 
@@ -429,14 +440,14 @@ export class GoatBotCompat {
       try {
         for (const hook of first ? ["onFirstChat", "onChat"] : ["onChat"]) {
           if (typeof mod[hook] !== "function") continue;
-          const handler = await mod[hook](this._context(mod, event, args, { role, isUserCallCommand: !!parsed }));
+          const handler = await this._hook(() => mod[hook](this._context(mod, event, args, { role, isUserCallCommand: !!parsed })));
           if (typeof handler === "function") {
             if (await this._gate(event, mod.config.name, role)) return true;
-            await handler();
+            await this._hook(handler);
           }
         }
       } catch (err) {
-        await this.api.sendMessage(this._errText(event, "handlerEvents.errorOccurred2", mod.config.name, err), event.threadID, event.messageID).catch(() => {});
+        await this.api.sendMessage(this._errText(event, "handlerEvents.errorOccurred2", mod.config.name, err), event.threadID, event.messageID, { exempt: true }).catch(() => {});
       }
     }
 
@@ -466,7 +477,7 @@ export class GoatBotCompat {
       return true;
     }
     const countDown = mod.config.countDown ?? mod.config.cooldowns ?? mod.config.cooldown ?? 1;
-    if (countDown > 0) {
+    if (countDown > 0 && role < 2) {
       const key = `${mod.config.name}:${event.senderID}`;
       const last = this.cooldowns.get(key) || 0;
       const wait = last + countDown * 1000 - Date.now();
@@ -483,7 +494,7 @@ export class GoatBotCompat {
         await this.globalData.set("analytics", a, "data");
       }).catch(() => {});
     } catch (err) {
-      await this.api.sendMessage(this._errText(event, "handlerEvents.errorOccurred", mod.config.name, err), event.threadID, event.messageID).catch(() => {});
+      await this.api.sendMessage(this._errText(event, "handlerEvents.errorOccurred", mod.config.name, err), event.threadID, event.messageID, { exempt: true }).catch(() => {});
     }
     return true;
   }
@@ -559,13 +570,14 @@ export class GoatBotCompat {
 
     const targetID = reaction?.reaction?.key?.id || reaction?.key?.id;
     const emoji = reaction?.reaction?.text || "";
-    const senderID = jidNumber(reaction?.key?.participant || reaction?.key?.remoteJid || "");
+    const senderID = jidNumber(reaction?.key?.participantAlt || reaction?.key?.participant || reaction?.key?.remoteJidAlt || reaction?.key?.remoteJid || "");
     const event = {
       type: "message_reaction",
       threadID: reaction?.key?.remoteJid || "",
       messageID: targetID,
       senderID,
       userID: senderID,
+      fromMe: !!reaction?.key?.fromMe,
       reaction: emoji,
       body: "",
       mentions: {},

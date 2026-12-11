@@ -63,7 +63,9 @@ export function extractAttachments(message, { id = null, waMessage = null } = {}
 }
 
 export function getSender(msg) {
-  return msg?.key?.participant || msg?.key?.remoteJid || "";
+  const k = msg?.key || {};
+  const cand = [k.participantAlt, k.participant, k.remoteJidAlt, k.remoteJid];
+  return cand.find((j) => j && String(j).endsWith("@s.whatsapp.net")) || k.participant || k.remoteJid || "";
 }
 
 function contextInfoOf(msg) {

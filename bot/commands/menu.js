@@ -8,6 +8,7 @@ export default {
     description: "Bot menu / all commands",
     usage: "menu",
     role: 0,
+    nativeOverride: true,
   },
   run: (ctx) => help.run({ ...ctx, args: [] }),
 };

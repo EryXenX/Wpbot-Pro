@@ -5,6 +5,7 @@ import { shouldLog } from "../func/goat-utils.js";
 import { makeWelcomeCard, fetchAvatarBuffer } from "../func/welcome-card.js";
 
 const countDowns = new Map();
+const aliveInFlight = new Set();
 
 function isSelfActor(sock, jid) {
   const bot = jidNumber(sock?.user?.id || "");
@@ -30,7 +31,8 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
   const owner = isOwner(sender) || !!msg.key.fromMe;
 
   const prefixWord = text.trim().toLowerCase() === "prefix";
-  if (msg.key.fromMe && (!config.selfListen || (!parseCommand(text, config.prefix) && text.trim() !== config.prefix && !prefixWord))) return;
+  if (msg.key.fromMe && goat?.sentIds?.has(String(msg.key.id))) return;
+  if (msg.key.fromMe && !config.selfListen) return;
   const group = isGroup(chatJid);
 
   const threadRec = goat?.store?.data?.threads?.[chatJid] || null;
@@ -49,9 +51,13 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
 
   const reply = (content) => {
     const payload = typeof content === "string" ? { text: content } : content;
-    const sendFn = () => sock.sendMessage(chatJid, payload, { quoted: msg });
+    const sendFn = async () => {
+      const sentMsg = await sock.sendMessage(chatJid, payload, { quoted: msg });
+      if (sentMsg?.key?.id) goat?.sentIds?.add(String(sentMsg.key.id));
+      return sentMsg;
+    };
     if (!antiban) return sendFn();
-    return antiban.send({ sock, chatJid, text: payload.text || payload.caption || "", isReply: true }, sendFn);
+    return antiban.send({ sock, chatJid, text: payload.text || payload.caption || "", isReply: true, exempt: owner }, sendFn);
   };
 
   if (!owner) {
@@ -103,8 +109,11 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
   }
 
   if (prefixOnly) {
-    if (!hideNoti.commandNotFound) return reply(L("handlerEvents.prefixOnly", prefix));
-    return;
+    if (hideNoti.commandNotFound) return;
+    if (aliveInFlight.has(chatJid)) return;
+    aliveInFlight.add(chatJid);
+    try { return await reply(L("handlerEvents.prefixOnly", prefix)); }
+    finally { aliveInFlight.delete(chatJid); }
   }
 
   if (prefixWord) {
@@ -137,7 +146,7 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
       if (await goat.handleMessage(msg)) return;
     } catch (err) {
       logger?.error(`Script command failed: ${err}`);
-      await reply(`❌ ${err.message}`).catch(() => {});
+      await sock.sendMessage(chatJid, { text: `❌ ${err.message}` }, { quoted: msg }).catch(() => {});
       return;
     }
   }
@@ -202,6 +211,7 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
       reply,
       getLang,
       isOwner: owner,
+      goat,
     });
     countDowns.set(`${cmd.config.name}:${jidNumber(sender)}`, Date.now());
 
@@ -212,7 +222,7 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
   } catch (err) {
     logger?.error(`Command ${parsed.name} failed: ${err}`);
     const stack = err.stack ? err.stack.split("\n").slice(0, 5).join("\n") : JSON.stringify(err, null, 2);
-    await reply(L("handlerEvents.errorOccurred", formatTime(), cmd.config.name, stack)).catch(() => {});
+    await sock.sendMessage(chatJid, { text: L("handlerEvents.errorOccurred", formatTime(), cmd.config.name, stack) }, { quoted: msg }).catch(() => {});
   }
 }
 

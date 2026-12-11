@@ -105,8 +105,8 @@ export class AntiBan {
     if (chatJid) this.knownChats.add(chatJid);
   }
 
-  checkSend({ chatJid, text, isReply = false }) {
-    if (!this.enabled) return { ok: true };
+  checkSend({ chatJid, text, isReply = false, exempt = false }) {
+    if (!this.enabled || exempt) return { ok: true };
     if (this.inQuietPeriod()) return { ok: false, reason: "quiet-period", waitMs: this.quietRemainingMs() };
     const t = this.now();
     if (this.ab.firstContact?.onlyReply && !isReply && !this.knownChats.has(chatJid))
@@ -142,11 +142,11 @@ export class AntiBan {
     this.sentToday.count++;
   }
 
-  async send({ sock, chatJid, text, isReply = false, skipDelay = false }, sendFn) {
-    const guard = this.checkSend({ chatJid, text, isReply });
+  async send({ sock, chatJid, text, isReply = false, skipDelay = false, exempt = false }, sendFn) {
+    const guard = this.checkSend({ chatJid, text, isReply, exempt });
     if (!guard.ok) return { sent: false, reason: guard.reason };
     const run = async () => {
-      if (this.enabled && !skipDelay && this.h.enable !== false) {
+      if (this.enabled && !exempt && !skipDelay && this.h.enable !== false) {
         const base = this.h.delayMs || 0;
         const jitter = this.h.delayJitterMs || 0;
         const delay = base + Math.floor(this.random() * jitter);
@@ -159,7 +159,7 @@ export class AntiBan {
         }
       }
       const gap = (this.ab.minSendGapMs || 0) - (this.now() - this._lastSendAt);
-      if (this.enabled && gap > 0) await sleep(gap);
+      if (this.enabled && !exempt && gap > 0) await sleep(gap);
       const result = await sendFn();
       this._lastSendAt = this.now();
       this.noteSent({ chatJid, text });

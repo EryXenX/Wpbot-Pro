@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import { jidNumber, toJid, isGroup } from "../../func/utils.js";
+import { isOwner } from "../../func/config.js";
 
 export const FB_ONLY = new Set([
   "getAppState", "getCookies", "changeAvatar", "changeThreadColor",
@@ -81,9 +82,10 @@ export function makeApi(ctx) {
     return s;
   };
 
-  async function sendMessage(body, threadID, callback, messageID) {
+  async function sendMessage(body, threadID, callback, messageID, opts = {}) {
 
     if (typeof callback === "string") {
+      if (messageID && typeof messageID === "object") opts = messageID;
       messageID = callback;
       callback = null;
     }
@@ -96,13 +98,13 @@ export function makeApi(ctx) {
     const quotedKey = messageID ? ctx.keyStore.get(String(messageID)) : null;
     const rawSend = async (c, opts = {}) => {
       const sentMsg = await sock().sendMessage(jid, c, opts);
-      if (sentMsg?.key) ctx.messageCache?.put(sentMsg.key, sentMsg.message || c);
+      if (sentMsg?.key) { ctx.messageCache?.put(sentMsg.key, sentMsg.message || c); ctx.onSent?.(sentMsg.key.id); }
       return sentMsg;
     };
     const guarded = async (c, opts = {}) => {
       if (!ctx.antiban) return rawSend(c, opts);
       const r = await ctx.antiban.send(
-        { sock: sock(), chatJid: jid, text: c.text || c.caption || "", isReply: !!quotedKey },
+        { sock: sock(), chatJid: jid, text: c.text || c.caption || "", isReply: !!quotedKey, exempt: !!opts.exempt },
         () => rawSend(c, opts));
       if (!r.sent) throw new Error(`anti-ban guard: ${r.reason} — message not sent`);
       return r.result;
@@ -251,12 +253,13 @@ export function makeMessage(ctx, event, cmd) {
     return text.replace(/\{pn\}/g, `${ctx.prefix}${cmd?.config?.name || ""}`) ||
       `Usage: ${ctx.prefix}${cmd?.config?.name || "command"}`;
   };
+  const exempt = !!event.fromMe || isOwner(event.senderID);
   return {
-    reply: (body, callback) => api.sendMessage(body, event.threadID, callback, event.messageID),
-    send: (body, callback) => api.sendMessage(body, event.threadID, callback),
+    reply: (body, callback) => api.sendMessage(body, event.threadID, callback, event.messageID, { exempt }),
+    send: (body, callback) => api.sendMessage(body, event.threadID, callback, undefined, { exempt }),
     unsend: (messageID) => api.unsendMessage(messageID || event.messageID),
     reaction: (emoji, messageID) => api.setMessageReaction(emoji, messageID || event.messageID),
-    err: (error) => api.sendMessage(`❌ ${error?.message || error}`, event.threadID, event.messageID),
+    err: (error) => api.sendMessage(`❌ ${error?.message || error}`, event.threadID, event.messageID, { exempt: true }),
     SyntaxError: () => api.sendMessage(ctx.syntaxText || guide(), event.threadID, event.messageID),
   };
 }
