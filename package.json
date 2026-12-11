@@ -25,7 +25,7 @@
   "main": "EryXenX.js",
   "name": "wpbot-pro",
   "scripts": {
-    "check": "node --check index.js && node --check config.js && node --check utils.js && node --check EryXenX.js && node --check update.js && node --check updater.js && node --check restoreBackup.js && for f in bot/*.js bot/commands/*.js bot/goatbot/*.js func/*.js database/*.js dashboard/*.js logger/*.js; do node --check \"$f\" || exit 1; done && echo SYNTAX_OK",
+    "check": "node --check index.js && node --check utils.js && node --check EryXenX.js && node --check update.js && node --check updater.js && node --check restoreBackup.js && for f in bot/*.js bot/commands/*.js bot/goatbot/*.js func/*.js database/*.js dashboard/*.js logger/*.js; do node --check \"$f\" || exit 1; done && echo SYNTAX_OK",
     "start": "node EryXenX.js"
   },
   "type": "module",

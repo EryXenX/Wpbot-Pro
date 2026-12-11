@@ -308,7 +308,7 @@ Wpbot-Pro/
 ├── dashboard/            # status dashboard
 ├── data/                 # runtime data (not committed to git)
 ├── database/             # sqlite/json/mongodb backend + store
-├── func/                 # utils, target, lang, antiban
+├── func/                 # config loader, utils, target, lang, antiban
 ├── languages/            # en.lang, bn.lang
 ├── logger/               # pino logger
 ├── scripts/
@@ -317,7 +317,6 @@ Wpbot-Pro/
 ├── .githooks/            # blocks committing session/.env
 ├── config.json           # all settings
 ├── configCommands.json   # commandBanned, envGlobal/Commands/Events
-├── config.js             # config loader (env override)
 ├── index.js              # entry — login (QR/pairing), reconnect
 ├── utils.js              # func/utils.js re-export
 ├── EryXenX.js            # entry — supervisor (crash restart, stops on ban) + credit

@@ -8,7 +8,7 @@ import qrcode from "qrcode-terminal";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { config } from "./config.js";
+import { config } from "./func/config.js";
 import { loadCommands } from "./bot/commandLoader.js";
 import { handleMessage, handleGroupParticipants, handleReaction, handleGroupUpdate } from "./bot/handler.js";
 import { Store } from "./database/store.js";

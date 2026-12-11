@@ -1,6 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { config, isOwner } from "../../config.js";
+import { config, isOwner } from "../../func/config.js";
 import { getText, getSender, getQuoted, getMentioned, isGroup, jidNumber, parseCommand, extractAttachments } from "../../func/utils.js";
 import { GoatDataStore, makeDataLayers } from "./data.js";
 import { makeApi, makeMessage } from "./api.js";

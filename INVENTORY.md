@@ -6,7 +6,7 @@ Status of every GoatBot-Pro (EryXenX/GoatBot-Pro) system:
 
 | GoatBot-Pro system | Status | Where in the WhatsApp bot |
 |---|---|---|
-| config.json (all fields) | ported | `config.json` + `config.js` loader, env override |
+| config.json (all fields) | ported | `config.json` + `func/config.js` loader, env override |
 | configCommands.json (commandBanned, envGlobal/Commands/Events) | ported | `configCommands.json`, wired into handler + compat layer |
 | prefix, nickNameBot | ported | config.json; setting nickname on profile optional (`applyNickNameToProfile`) |
 | adminBot | ported | WhatsApp owner number list (env OWNER_NUMBERS override) |

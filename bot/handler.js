@@ -1,4 +1,4 @@
-import { config, isOwner } from "../config.js";
+import { config, isOwner } from "../func/config.js";
 import { getText, getSender, isGroup, parseCommand, hasLink, jidNumber, commandSuggestions } from "../func/utils.js";
 import { getLang, getLangFor, formatTime } from "../func/lang.js";
 import { shouldLog } from "../func/goat-utils.js";
