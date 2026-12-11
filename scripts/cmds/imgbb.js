@@ -9,7 +9,7 @@ async function attachmentToBuffer(att) {
   if (att._wa) {
     const streams = await Promise.race([
       global.utils.getStreamsFromAttachment([att]),
-      new Promise((_, rej) => setTimeout(() => rej(new Error("WhatsApp image download timed out")), 30000)),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("WhatsApp image download timed out")), 15000)),
     ]);
     const first = streams && streams[0];
     if (Buffer.isBuffer(first)) return first;
@@ -21,7 +21,7 @@ async function attachmentToBuffer(att) {
     throw new Error("could not download the replied image from WhatsApp");
   }
   if (att.url && /^https?:\/\//.test(att.url)) {
-    const res = await axios.get(att.url, { responseType: "arraybuffer", timeout: 30000 });
+    const res = await axios.get(att.url, { responseType: "arraybuffer", timeout: 10000 });
     return Buffer.from(res.data);
   }
   throw new Error("replied image has no downloadable media");
@@ -69,20 +69,29 @@ module.exports = {
 
       let uploadResponse;
       let lastErr;
-      for (let i = 0; i < 3 && !uploadResponse; i++) {
+      for (let i = 0; i < 2 && !uploadResponse; i++) {
         try {
           const retryForm = new FormData();
           retryForm.append("image", imageBuffer.toString("base64"));
           retryForm.append("key", IMGBB_API_KEY);
           uploadResponse = await axios.post("https://api.imgbb.com/1/upload", retryForm, {
             headers: retryForm.getHeaders(),
-            timeout: 45000,
+            timeout: 15000,
             maxBodyLength: Infinity,
             maxContentLength: Infinity
           });
         } catch (err) { lastErr = err; }
       }
-      if (!uploadResponse) throw lastErr || new Error("upload failed");
+      if (!uploadResponse) {
+        try {
+          const tf = new FormData();
+          tf.append("file", imageBuffer, { filename: "image.jpg", contentType: "image/jpeg" });
+          const tr = await axios.post("https://telegra.ph/upload", tf, { headers: tf.getHeaders(), timeout: 15000 });
+          const src = Array.isArray(tr.data) && tr.data[0] && tr.data[0].src;
+          if (src) return reply("https://telegra.ph" + src);
+        } catch (_) {}
+        throw lastErr || new Error("upload failed");
+      }
 
       const result = uploadResponse.data;
       if (result?.success && result.data?.url) {
