@@ -72,14 +72,14 @@ module.exports = {
 			areaName = data.LocalizedName;
 		}
 		catch (err) {
-			return message.reply(getLang("error", err.response.data.Message));
+			return message.reply(getLang("error", err.response?.data?.Message || err.message));
 		}
 
 		try {
 			dataWeather = (await axios.get(`http://api.accuweather.com/forecasts/v1/daily/10day/${areaKey}?apikey=${apikey}&details=true&language=vi`)).data;
 		}
 		catch (err) {
-			return message.reply(`❌ Đã xảy ra lỗi: ${err.response.data.Message}`);
+			return message.reply(`❌ Đã xảy ra lỗi: ${err.response?.data?.Message || err.message}`);
 		}
 
 		const dataWeatherDaily = dataWeather.DailyForecasts;

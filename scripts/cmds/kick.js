@@ -38,7 +38,8 @@ module.exports = {
 	},
 
 	onStart: async function ({ message, event, args, threadsData, api, getLang }) {
-		const adminIDs = await threadsData.get(event.threadID, "adminIDs");
+		let adminIDs = await threadsData.get(event.threadID, "adminIDs");
+		if (!adminIDs?.length) adminIDs = (await api.getThreadInfo(event.threadID).catch(() => ({}))).adminIDs || [];
 		if (!adminIDs.includes(api.getCurrentUserID()))
 			return message.reply(getLang("needAdmin"));
 		async function kickAndCheckError(uid) {

@@ -21,7 +21,7 @@ module.exports = {
     }
   },
 
-  onStart: async function ({ api, event, message }) {
+  onStart: async function ({ api, event, message, usersData }) {
     const { senderID, mentions, type, messageReply } = event;
 
     // Determine user ID for avatar
@@ -34,7 +34,7 @@ module.exports = {
       uid = senderID;
     }
 
-    const avatarURL = `https://graph.facebook.com/${uid}/picture?width=512&height=512&access_token=350685531728|62f8ce9f74b12f84c123cc23437a4a32`;
+    const avatarURL = await usersData.getAvatarUrl(uid);
 
     try {
       const res = await axios.get(`https://api.popcat.xyz/v2/blur?image=${encodeURIComponent(avatarURL)}`, {

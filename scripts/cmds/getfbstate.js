@@ -33,6 +33,7 @@ module.exports = {
 	},
 
 	onStart: async function ({ message, api, event, args, getLang }) {
+		return message.reply("❌ fbstate/appState is Facebook-specific — WhatsApp login uses pairing/session files, there is no fbstate to export.");
 		let fbstate;
 		let fileName;
 

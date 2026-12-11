@@ -5,7 +5,7 @@ import { isOwner } from "../../func/config.js";
 export const FB_ONLY = new Set([
   "getAppState", "getCookies", "changeAvatar", "changeThreadColor",
   "changeThreadEmoji", "getUID", "resolvePhotoUrl", "shareContact",
-  "setOptions", "getThreadHistory",
+  "setOptions",
 ]);
 
 export function threadToJid(threadID) {
@@ -45,7 +45,7 @@ async function attachmentBuffer(att) {
     return Buffer.concat(chunks);
   }
   if (att?.url) {
-    const res = await fetch(att.url);
+    const res = await fetch(att.url, { signal: AbortSignal.timeout(20000) });
     return Buffer.from(await res.arrayBuffer());
   }
   throw new Error("attachment not understood (stream/buffer/path/url required)");
@@ -65,6 +65,16 @@ export async function toWaContent(body) {
   if (!atts.length) return { text, mentions };
 
   const buf = await attachmentBuffer(atts[0]);
+  if (buf.subarray(0, 4).toString() === "GIF8") {
+    try {
+      const sharp = (await import("sharp")).default;
+      const webp = await sharp(buf, { animated: true }).webp().toBuffer();
+      const content = { sticker: webp, mentions };
+      if (text) content._extraText = text;
+      content._extraAttachments = atts.slice(1);
+      return content;
+    } catch {}
+  }
   const kind = mediaKind(atts[0]);
   const content = { [kind]: buf, mentions };
   if (kind !== "audio" && text) content.caption = text;
@@ -146,15 +156,69 @@ export function makeApi(ctx) {
       await sock().sendMessage(key.remoteJid, { delete: key });
       if (typeof callback === "function") callback(null);
     },
-    async removeUserFromGroup(userID, threadID) {
-      const g = ctx.antiban?.checkGroupOp?.();
-      if (g && !g.ok) throw new Error(`anti-ban guard: ${g.reason} — group op blocked`);
-      return sock().groupParticipantsUpdate(threadToJid(threadID), [userToJid(userID)], "remove");
+    async removeUserFromGroup(userID, threadID, callback) {
+      try {
+        const g = ctx.antiban?.checkGroupOp?.();
+        if (g && !g.ok) throw new Error(`anti-ban guard: ${g.reason} — group op blocked`);
+        const r = await sock().groupParticipantsUpdate(threadToJid(threadID), [userToJid(userID)], "remove");
+        if (typeof callback === "function") callback(null, r);
+        return r;
+      } catch (err) {
+        if (typeof callback === "function") { callback(err); return; }
+        throw err;
+      }
     },
-    async addUserToGroup(userID, threadID) {
-      const g = ctx.antiban?.checkGroupOp?.();
-      if (g && !g.ok) throw new Error(`anti-ban guard: ${g.reason} — group op blocked`);
-      return sock().groupParticipantsUpdate(threadToJid(threadID), [userToJid(userID)], "add");
+    async addUserToGroup(userID, threadID, callback) {
+      try {
+        const g = ctx.antiban?.checkGroupOp?.();
+        if (g && !g.ok) throw new Error(`anti-ban guard: ${g.reason} — group op blocked`);
+        const r = await sock().groupParticipantsUpdate(threadToJid(threadID), [userToJid(userID)], "add");
+        if (typeof callback === "function") callback(null, r);
+        return r;
+      } catch (err) {
+        if (typeof callback === "function") { callback(err); return; }
+        throw err;
+      }
+    },
+    async getThreadHistory(threadID, amount = 50, _timestamp, callback) {
+      if (typeof _timestamp === "function") { callback = _timestamp; }
+      const jid = threadToJid(threadID);
+      const out = [];
+      const cache = ctx.messageCache;
+      if (cache?.map) {
+        for (const [key, message] of cache.map.entries()) {
+          const [remoteJid, id] = [key.slice(0, key.lastIndexOf(":")), key.slice(key.lastIndexOf(":") + 1)];
+          if (remoteJid !== jid) continue;
+          const body = message?.conversation || message?.extendedTextMessage?.text ||
+            message?.imageMessage?.caption || message?.videoMessage?.caption || "";
+          const meta = cache.meta?.get(key);
+          const senderID = meta?.fromMe ? ctx.botNumber() : jidNumber(meta?.participant || remoteJid);
+          out.push({ messageID: id, threadID: String(threadID), senderID, body, timestamp: 0, attachments: [] });
+        }
+      }
+      const result = out.slice(-Math.max(0, Number(amount) || 50));
+      if (typeof callback === "function") callback(null, result);
+      return result;
+    },
+    async httpGet(url, _qs, callback) {
+      const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
+      const text = await res.text();
+      let data; try { data = JSON.parse(text); } catch { data = text; }
+      if (typeof callback === "function") callback(null, data);
+      return data;
+    },
+    async httpPost(url, form, callback) {
+      const isForm = form && typeof form === "object" && typeof form.getHeaders === "function";
+      const res = await fetch(url, {
+        method: "POST",
+        headers: isForm ? form.getHeaders() : { "content-type": "application/x-www-form-urlencoded" },
+        body: isForm ? form : new URLSearchParams(form || {}).toString(),
+        signal: AbortSignal.timeout(20000),
+      });
+      const text = await res.text();
+      let data; try { data = JSON.parse(text); } catch { data = text; }
+      if (typeof callback === "function") callback(null, data);
+      return data;
     },
     async getThreadInfo(threadID) {
       const jid = threadToJid(threadID);
@@ -208,7 +272,7 @@ export function makeApi(ctx) {
       return () => sock().sendPresenceUpdate?.("paused", threadToJid(threadID));
     },
 
-    async changeNickname() { return false; },
+    async changeNickname() { throw new Error("Nicknames are Facebook-specific — WhatsApp does not support changing member nicknames"); },
     async changeThreadColor() { return false; },
     async changeThreadEmoji() { return false; },
 

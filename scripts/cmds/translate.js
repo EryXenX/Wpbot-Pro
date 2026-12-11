@@ -151,6 +151,10 @@ async function translate(text, langCode) {
 }
 
 async function translateAndSendMessage(content, langCodeTrans, message, getLang) {
-	const { text, lang } = await translate(content.trim(), langCodeTrans.trim());
-	return message.reply(`${text}\n\n${getLang("translateTo", lang, langCodeTrans)}`);
+	try {
+		const { text, lang } = await translate(content.trim(), langCodeTrans.trim());
+		return message.reply(`${text}\n\n${getLang("translateTo", lang, langCodeTrans)}`);
+	} catch (err) {
+		return message.reply(`❌ Translate failed: ${err.message}`);
+	}
 }

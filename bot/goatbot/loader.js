@@ -3,7 +3,63 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { Readable } from "node:stream";
 
+export async function rewriteFbAvatarUrl(url) {
+  const m = String(url || "").match(/graph\.facebook\.com\/([^/?#]+)\/picture/);
+  if (!m) return url;
+  const id = decodeURIComponent(m[1]);
+  const fn = globalThis.__waAvatarUrl;
+  if (typeof fn === "function") {
+    const wa = await fn(id).catch(() => null);
+    if (wa) return wa;
+  }
+  throw new Error("No WhatsApp profile picture available for this user (privacy or no picture set)");
+}
+
+function withTimeout(promise, ms, label) {
+  let t;
+  return Promise.race([promise, new Promise((_, rej) => { t = setTimeout(() => rej(new Error(`${label} timed out after ${Math.round(ms / 1000)}s`)), ms); })])
+    .finally(() => clearTimeout(t));
+}
+
 const SHIMS = {
+  axios: async () => {
+    const real = (await import("axios")).default;
+    const wrap = async (cfgOrUrl, cfg) => {
+      let config = typeof cfgOrUrl === "string" ? { ...(cfg || {}), url: cfgOrUrl } : { ...(cfgOrUrl || {}) };
+      if (config.url) config.url = await rewriteFbAvatarUrl(config.url);
+      if (config.timeout == null) config.timeout = 15000;
+      return real(config);
+    };
+    for (const method of ["get", "delete", "head", "options"]) {
+      wrap[method] = async (url, cfg = {}) => wrap({ ...cfg, method, url: await rewriteFbAvatarUrl(url) });
+    }
+    for (const method of ["post", "put", "patch"]) {
+      wrap[method] = async (url, data, cfg = {}) => wrap({ ...cfg, method, url: await rewriteFbAvatarUrl(url), data });
+    }
+    wrap.create = (defaults = {}) => {
+      const inst = real.create({ timeout: 15000, ...defaults });
+      const fn = async (cfgOrUrl, cfg) => {
+        let config = typeof cfgOrUrl === "string" ? { ...(cfg || {}), url: cfgOrUrl } : { ...(cfgOrUrl || {}) };
+        if (config.url) config.url = await rewriteFbAvatarUrl(config.url);
+        return inst(config);
+      };
+      for (const method of ["get", "delete", "head", "options"])
+        fn[method] = async (url, cfg = {}) => fn({ ...cfg, method, url: await rewriteFbAvatarUrl(url) });
+      for (const method of ["post", "put", "patch"])
+        fn[method] = async (url, data, cfg = {}) => fn({ ...cfg, method, url: await rewriteFbAvatarUrl(url), data });
+      fn.defaults = inst.defaults;
+      fn.interceptors = inst.interceptors;
+      return fn;
+    };
+    wrap.defaults = real.defaults;
+    wrap.interceptors = real.interceptors;
+    wrap.isAxiosError = real.isAxiosError;
+    wrap.all = real.all;
+    wrap.spread = real.spread;
+    wrap.CancelToken = real.CancelToken;
+    return wrap;
+  },
+
   "fs-extra": () => import("fs-extra").then((m) => m.default),
 
   canvas: async () => {
@@ -19,6 +75,10 @@ const SHIMS = {
       },
       registerFont: (fontPath, opts = {}) => {
         try { napi.GlobalFonts.registerFromPath(fontPath, opts.family); } catch {}
+      },
+      loadImage: async (src, opts) => {
+        const url = typeof src === "string" ? await rewriteFbAvatarUrl(src) : src;
+        return withTimeout(napi.loadImage(url, opts), 15000, "Image download");
       },
     };
   },

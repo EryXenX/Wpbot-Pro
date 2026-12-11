@@ -78,6 +78,7 @@ module.exports = {
 			}
 		}
 
+		if (!getMeaning) return message.reply("❌ Could not get emoji meaning. Try again later.");
 		const {
 			meaning,
 			moreMeaning,

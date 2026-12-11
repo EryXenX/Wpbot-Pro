@@ -1,4 +1,9 @@
 const MAX_MESSAGE_LENGTH = 3500;
+const HELP_GIFS = [
+  "https://i.imgur.com/Xw6JTfn.mp4",
+  "https://i.imgur.com/mW0yjZb.mp4",
+  "https://i.imgur.com/KQBcxOV.mp4",
+];
 
 function textOf(value) {
   if (!value) return "";
@@ -72,7 +77,7 @@ export default {
     role: 0,
     nativeOverride: true,
   },
-  async run({ args, commands, config, reply, goat }) {
+  async run({ args, commands, config, reply, goat, sock, chatJid, msg }) {
     const all = mergeCommands(commands, goat);
     const prefix = config.prefix;
     if (args[0]) {
@@ -119,6 +124,13 @@ export default {
       lines.push("└─────────────┘");
     }
     lines.push("", `╰─ Use: ${prefix}help <command>`);
+    try {
+      const gif = HELP_GIFS[Math.floor(Math.random() * HELP_GIFS.length)];
+      await Promise.race([
+        sock.sendMessage(chatJid, { video: { url: gif }, gifPlayback: true, caption: "╭─ COMMANDS MENU" }, { quoted: msg }),
+        new Promise((_, rej) => setTimeout(() => rej(new Error("gif timeout")), 10000)),
+      ]);
+    } catch {}
     for (const chunk of chunkLines(lines)) await reply(chunk);
   },
 };

@@ -50,8 +50,8 @@ module.exports = {
       );
     };
 
-    request(encodeURI(imgLink))
-      .pipe(fs.createWriteStream(imgPath))
-      .on("close", send);
+    const req = request({ url: encodeURI(imgLink), timeout: 20000 });
+    req.on("error", () => api.sendMessage(ownerText, event.threadID, event.messageID));
+    req.pipe(fs.createWriteStream(imgPath)).on("close", send);
   }
 };

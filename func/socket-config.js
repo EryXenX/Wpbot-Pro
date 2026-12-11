@@ -36,12 +36,13 @@ export class GroupMetadataCache {
 }
 
 export class MessageCache {
-  constructor({ max = 1000 } = {}) { this.max = max; this.map = new Map(); }
+  constructor({ max = 1000 } = {}) { this.max = max; this.map = new Map(); this.meta = new Map(); }
   _key(key) { return key ? `${key.remoteJid || ""}:${key.id || ""}` : ""; }
   put(key, message) {
     if (!key?.id || !message) return;
-    if (this.map.size >= this.max) this.map.delete(this.map.keys().next().value);
+    if (this.map.size >= this.max) { const first = this.map.keys().next().value; this.map.delete(first); this.meta.delete(first); }
     this.map.set(this._key(key), message);
+    this.meta.set(this._key(key), { participant: key.participant || key.remoteJid || "", fromMe: !!key.fromMe });
   }
   async get(key) { return this.map.get(this._key(key)) || undefined; }
 }

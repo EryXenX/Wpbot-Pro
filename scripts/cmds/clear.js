@@ -30,11 +30,13 @@ module.exports = {
 
 
       for (const message of botSentMessages) {
-        await api.unsendMessage(message.messageID);
+        await api.unsendMessage(message.messageID).catch(() => {});
       }
+      return botSentMessages.length;
     };
 
 
-    await unsendBotMessages();
+    const count = await unsendBotMessages();
+    return api.sendMessage(`🧹 Cleared ${count} bot message(s).`, event.threadID, event.messageID);
   }
 };

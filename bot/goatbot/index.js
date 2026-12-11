@@ -59,6 +59,7 @@ export class GoatBotCompat {
       },
     });
     Object.assign(this, layers);
+    globalThis.__waAvatarUrl = (id) => this.usersData.getAvatarUrl(id);
     this.api = makeApi({
       antiban: this.antiban,
       groupCache: this.groupCache,
@@ -315,8 +316,8 @@ export class GoatBotCompat {
       role: extra.role ?? 0,
       prefix: config.prefix,
       commandName: mod.config.name,
-      envCommands: this.envCommands[mod.config.name] || {},
-      envEvents: this.envEvents[mod.config.name] || {},
+      envCommands: this.envCommands,
+      envEvents: this.envEvents,
       envGlobal: this.envGlobal,
       ...extra,
     };
@@ -491,7 +492,15 @@ export class GoatBotCompat {
       }
     }
     try {
-      await mod.onStart(this._context(mod, event, parsed.args, { role }));
+      let watchdog;
+      const timeoutNotice = new Promise((resolve) => {
+        watchdog = setTimeout(() => {
+          this.api.sendMessage(`⏳ /${mod.config.name} is taking too long — the external service may be down. Please try again later.`, event.threadID, event.messageID, { exempt: true }).catch(() => {});
+          resolve();
+        }, 90000);
+      });
+      await Promise.race([mod.onStart(this._context(mod, event, parsed.args, { role })), timeoutNotice]);
+      clearTimeout(watchdog);
       this.cooldowns.set(`${mod.config.name}:${event.senderID}`, Date.now());
       this.globalData.get("analytics", "data", {}).then(async (a) => {
         a[mod.config.name] = (a[mod.config.name] || 0) + 1;

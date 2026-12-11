@@ -166,6 +166,7 @@ export async function getPrboxx() {
 export class GoatBotApis {
   constructor(apiKey) {
     this.apiKey = apiKey;
+    this.isSetApiKey = () => !!apiKey;
     return new Proxy(this, {
       get(target, prop) {
         if (prop in target) return target[prop];
