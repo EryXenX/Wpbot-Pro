@@ -21,7 +21,8 @@ import { HttpsProxyAgent } from "https-proxy-agent";
 import pino from "pino";
 import { EXIT_FATAL, EXIT_LISTEN_RESTART } from "./func/supervisor.js";
 import { syncThreadsOnStart } from "./func/thread-sync.js";
-import { setPairingCode, setPairingStatus, setNeedsNumber, setMaskedNumber, pairingState } from "./func/pairing-state.js";
+import { setPairingCode, setPairingStatus, setNeedsNumber, setMaskedNumber, setPairingError, clearPairingError, pairingState } from "./func/pairing-state.js";
+import { normalizePhone, maskPhone } from "./func/phone.js";
 import { buildSocketConfig, GroupMetadataCache, MessageCache, TtlCache, classifyDisconnect } from "./func/socket-config.js";
 
 const logger = createLogger(config.logLevel, {}, config.timeZone);
@@ -30,10 +31,7 @@ const VERSION = (() => {
   try { return JSON.parse(fs.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version || "1.0.0"; }
   catch { return "1.0.0"; }
 })();
-const maskNumber = (value) => {
-  const digits = String(value || "").split("@")[0].split(":")[0].replace(/\D/g, "");
-  return digits.length > 6 ? `${digits.slice(0, 4)}*****${digits.slice(-2)}` : digits ? "*****" : "";
-};
+const maskNumber = maskPhone;
 const DISCONNECT_REASONS = {
   401: "logged out / session revoked",
   402: "payment required",
@@ -66,11 +64,38 @@ let dashboardStarted = false;
 let currentSock = null;
 let submittedNumber = "";
 
-async function requestPairingFor(number, sock = currentSock) {
-  if (!sock || sock.authState.creds.registered) return;
-  const code = await sock.requestPairingCode(number);
-  setPairingCode(code);
-  logger.success(`Pairing code: ${code} - enter it in WhatsApp > Linked devices > Link with phone number`);
+async function requestPairingFor(rawNumber, sock = currentSock) {
+  const number = normalizePhone(rawNumber);
+  if (!number) {
+    setPairingError("Enter a valid WhatsApp number, for example 018XXXXXXXX or 88018XXXXXXXX");
+    throw new Error("invalid pairing number");
+  }
+  clearPairingError();
+  setMaskedNumber(number);
+  let lastError;
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    const active = sock || currentSock;
+    if (active?.authState?.creds?.registered) return;
+    try {
+      if (!active) throw new Error("socket not ready");
+      logger.info(`Requesting pairing code for ${maskNumber(number)} (try ${attempt}/4)...`);
+      const code = await Promise.race([
+        active.requestPairingCode(number),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("pairing request timed out")), 20000)),
+      ]);
+      if (!code) throw new Error("empty pairing code");
+      setPairingCode(code);
+      logger.success(`Pairing code ready for ${maskNumber(number)} - enter it in WhatsApp > Linked devices > Link with phone number`);
+      return code;
+    } catch (err) {
+      lastError = err;
+      logger.warn(`Pairing code request failed (try ${attempt}/4): ${err?.message || err}`);
+      if (attempt < 4) await new Promise((resolve) => setTimeout(resolve, attempt * 3000));
+    }
+  }
+  submittedNumber = "";
+  setPairingError("Pairing code request failed. Check the number and try again.");
+  throw lastError || new Error("pairing request failed");
 }
 let timersStarted = false;
 
@@ -195,6 +220,8 @@ export async function start() {
     await start._goat.load();
   }
   const goat = start._goat;
+  const scriptNamesAll = new Set([...goat.commands.values()].map((m) => m.config.name.toLowerCase()));
+  const totalCommands = nativeNames.size + scriptNamesAll.size;
   if (!start._summary) {
     start._summary = true;
     const scriptNames = new Set([...goat.commands.values()].map((m) => m.config.name.toLowerCase()));
@@ -209,11 +236,11 @@ export async function start() {
   }
   if (!dashboardStarted) {
     dashboardStarted = true;
-    const dashServer = startDashboard({ config, commands, startedAt, logger, getStatus: () => ({ warmup: antiban.inWarmup() }),
+    const dashServer = startDashboard({ config, commands, commandCount: totalCommands, eventCount: goat.eventCommands.size, startedAt, logger, getStatus: () => ({ warmup: antiban.inWarmup() }),
       onPairingNumber: async (number) => {
-        submittedNumber = number;
-        setMaskedNumber(number);
-        await requestPairingFor(number);
+        submittedNumber = normalizePhone(number);
+        setMaskedNumber(submittedNumber);
+        await requestPairingFor(submittedNumber);
       } });
     if (!dashServer) logger.info("Dashboard/health: OFF (set PORT env or enable dashBoard in config.json)");
     startTimers();
@@ -251,15 +278,8 @@ export async function start() {
   if (pairNumber && !sock.authState.creds.registered) {
     setMaskedNumber(pairNumber);
     logger.info(`Pairing number set (${maskNumber(pairNumber)}) - requesting pairing code...`);
-    const tryPair = async (n = 0) => {
-      try {
-        await requestPairingFor(pairNumber, sock);
-      } catch (err) {
-        logger.error(`Pairing code request failed: ${err}`);
-        if (n < 2) setTimeout(() => tryPair(n + 1), 30000);
-      }
-    };
-    setTimeout(() => tryPair(), 3000);
+    setTimeout(() => requestPairingFor(pairNumber, sock).catch((err) =>
+      logger.error(`Pairing code request failed: ${err?.message || err} - open the live link and enter the number again`)), 3000);
   } else if (!sock.authState.creds.registered) {
     setNeedsNumber(true);
     logger.warn("Waiting for pairing: open the live link and enter the WhatsApp number to get a pairing code");

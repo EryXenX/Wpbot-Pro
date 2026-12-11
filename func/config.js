@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { normalizePhone } from "./phone.js";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -21,10 +22,10 @@ export const configCommands = readJson("configCommands.json", {
 });
 
 function list(value) {
-  if (Array.isArray(value)) return value.map((s) => String(s).replace(/\D/g, "")).filter(Boolean);
+  if (Array.isArray(value)) return value.map((s) => normalizePhone(s)).filter(Boolean);
   return String(value || "")
     .split(",")
-    .map((s) => s.trim().replace(/\D/g, ""))
+    .map((s) => normalizePhone(s.trim()))
     .filter(Boolean);
 }
 const bool = (v, dflt) =>
@@ -88,12 +89,12 @@ export const config = {
   selfListenEvent: bool(process.env.SELF_LISTEN_EVENT, c.optionsWa?.selfListenEvent !== false),
   sessionDir: process.env.SESSION_DIR || "./session",
   dataDir: process.env.DATA_DIR || "./data",
-  pairingNumber: (process.env.PAIRING_NUMBER || c.whatsappAccount?.pairingNumber || "").replace(/\D/g, ""),
+  pairingNumber: normalizePhone(process.env.PAIRING_NUMBER || c.whatsappAccount?.pairingNumber || ""),
   proxy: process.env.HTTPS_PROXY || process.env.https_proxy || c.whatsappAccount?.proxy || null,
   logLevel: process.env.LOG_LEVEL || c.optionsWa?.logLevel || "info",
 };
 
 export function isOwner(jid) {
-  const number = String(jid || "").split("@")[0].split(":")[0].replace(/\D/g, "");
+  const number = normalizePhone(String(jid || "").split("@")[0].split(":")[0]);
   return config.ownerNumbers.includes(number);
 }

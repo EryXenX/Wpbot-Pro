@@ -1,6 +1,7 @@
 import http from "node:http";
 import crypto from "node:crypto";
-import { pairingState, setMaskedNumber } from "../func/pairing-state.js";
+import { pairingState, setMaskedNumber, setPairingError, clearPairingError } from "../func/pairing-state.js";
+import { normalizePhone } from "../func/phone.js";
 import { getRecentLogs } from "../logger/logger.js";
 
 function sendJson(res, code, obj) {
@@ -19,7 +20,7 @@ function tokenOk(given, expected) {
   return crypto.timingSafeEqual(a, b);
 }
 
-export function startDashboard({ config, commands, startedAt, logger, getStatus, onPairingNumber, uptimeIntervalMs = 30000 }) {
+export function startDashboard({ config, commands, commandCount, eventCount, startedAt, logger, getStatus, onPairingNumber, uptimeIntervalMs = 30000 }) {
   const dashOn = config.dashBoard?.enable && config.dashboardToken;
   const onRender = !!(process.env.RENDER || process.env.RENDER_EXTERNAL_URL || process.env.RENDER_EXTERNAL_HOSTNAME);
   const uptimeOn = config.serverUptime?.enable || onRender || !!process.env.PORT;
@@ -76,21 +77,23 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
       req.on("data", (chunk) => { body += chunk; if (body.length > 2048) req.destroy(); });
       req.on("end", async () => {
         const form = new URLSearchParams(body);
-        const number = String(form.get("number") || "").replace(/\D/g, "");
+        const number = normalizePhone(form.get("number") || "");
         if (!pairingState.needsNumber || pairingState.status === "connected" || !onPairingNumber) {
           return sendJson(res, 409, { error: "pairing is not open" });
         }
         rec.count++;
         pairAttempts.set(ip, rec);
-        if (!/^\d{8,15}$/.test(number)) {
-          res.writeHead(303, { location: "/?e=2" });
+        if (!number) {
+          setPairingError("Enter a valid WhatsApp number, for example 018XXXXXXXX or 88018XXXXXXXX");
+          res.writeHead(303, { location: "/" });
           return res.end();
         }
+        clearPairingError();
         setMaskedNumber(number);
         pairingState.needsNumber = false;
         res.writeHead(303, { location: "/" });
         res.end();
-        try { await onPairingNumber(number); } catch (err) { logger?.warn?.(`Pairing request failed: ${err}`); }
+        try { await onPairingNumber(number); } catch (err) { logger?.warn?.(`Pairing request failed: ${err}`); setPairingError("Pairing code request failed. Check the number and try again."); }
       });
       return;
     }
@@ -98,11 +101,11 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
       const connected = pairingState.status === "connected";
       const code = pairingState.code;
       const needsNumber = !connected && !code && pairingState.needsNumber;
-      const errMsg = url.searchParams.get("e") === "2" ? "Enter a valid number with country code" : "";
+      const errMsg = pairingState.error || (url.searchParams.get("e") === "2" ? "Enter a valid WhatsApp number" : "");
       const shown = code ? esc(code.replace(/(.{4})(?=.)/g, "$1-")) : "";
       const up = Math.floor((Date.now() - startedAt) / 1000);
       const upText = [up / 3600, (up % 3600) / 60, up % 60].map((n) => String(Math.floor(n)).padStart(2, "0")).join(":");
-      const cmdCount = new Set([...(commands?.values() || [])].map((c) => c.config.name)).size;
+      const cmdCount = commandCount || new Set([...(commands?.values() || [])].map((c) => c.config.name)).size;
       const card = (big, small) => `<div class="card"><b>${esc(big)}</b><span>${esc(small)}</span></div>`;
       const icon = {
         github: '<svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>',
@@ -157,7 +160,7 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
               ? `<div class="label">PAIR THIS BOT</div>` +
                 (errMsg ? `<div class="err">${esc(errMsg)}</div>` : "") +
                 `<form method="POST" action="/pair" autocomplete="off">` +
-                `<input name="number" type="tel" inputmode="numeric" placeholder="WhatsApp number with country code" required>` +
+                `<input name="number" type="tel" inputmode="numeric" placeholder="WhatsApp number, e.g. 018XXXXXXXX" required>` +
                 `<button type="submit">Get pairing code</button></form>` +
                 `<div class="hint">The number is never shown on this page</div>`
               : code
@@ -167,7 +170,7 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
               : `<div class="label">PAIRING CODE</div><div class="code">...</div><div class="hint">${pairingState.maskedNumber ? `Pairing ${esc(pairingState.maskedNumber)}` : "Waiting for pairing code"}</div>`) +
           `</div><div class="grid">` +
           card(cmdCount || "-", "Commands") +
-          card(6, "Events") +
+          card(eventCount ?? 6, "Events") +
           card(`Prefix ${config.prefix}`, `Type ${config.prefix}help in group`) +
           card("Anti-Ban", "Human delay + warmup") +
           `</div><p class="about">GoatBot-Pro compatible WhatsApp bot. All commands and events work in groups and inbox, with economy, group admin, welcome, anti-link and more.</p>` +
