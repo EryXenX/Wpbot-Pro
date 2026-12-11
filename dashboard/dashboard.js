@@ -104,6 +104,7 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
         instagram: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.4" cy="6.6" r="1.15" fill="currentColor" stroke="none"/></svg>',
         facebook: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 21.9v-7.4h2.5l.4-2.9h-2.9V9.7c0-.84.23-1.41 1.44-1.41h1.54V5.7c-.27-.04-1.18-.12-2.25-.12-2.22 0-3.74 1.36-3.74 3.85v2.17H8v2.9h2.5v7.4h3Z"/></svg>',
         telegram: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.9 4.55 19.03 19.3c-.22 1.02-.83 1.27-1.68.79l-4.64-3.42-2.24 2.16c-.25.25-.46.46-.94.46l.34-4.8 8.74-7.9c.38-.34-.08-.52-.59-.19L7.2 13.2 2.55 11.75c-1.01-.32-1.03-1.01.21-1.5l18.18-7.01c.84-.31 1.58.2 1.31 1.31Z"/></svg>',
+        youtube: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M23.5 6.19a3.02 3.02 0 0 0-2.12-2.14C19.5 3.55 12 3.55 12 3.55s-7.5 0-9.38.5A3.02 3.02 0 0 0 .5 6.19C0 8.07 0 12 0 12s0 3.93.5 5.81a3.02 3.02 0 0 0 2.12 2.14c1.88.5 9.38.5 9.38.5s7.5 0 9.38-.5a3.02 3.02 0 0 0 2.12-2.14C24 15.93 24 12 24 12s0-3.93-.5-5.81ZM9.55 15.57V8.43L15.82 12l-6.27 3.57Z"/></svg>',
       };
       const follow = (label, href, cls, ic) => `<a class="btn ${cls}" href="${href}" target="_blank" rel="noopener">${ic}<span>${label}</span></a>`;
       res.writeHead(200, {
@@ -130,7 +131,7 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
           `.about{font-size:13px;color:#aebac1;line-height:1.6}` +
           `.follow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}` +
           `.btn{display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;padding:11px;border-radius:12px;color:#fff;font-weight:700;text-decoration:none;font-size:14px}` +
-          `.btn svg{flex:none}.gh{background:#24292f}.ig{background:linear-gradient(45deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888)}.fb{background:#1877f2}.tg{background:#229ed9}` +
+          `.btn svg{flex:none}.gh{background:#24292f}.ig{background:linear-gradient(45deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888)}.fb{background:#1877f2}.tg{background:#229ed9}.yt{background:#ff0000;grid-column:1/-1}` +
           `.touch{font-weight:700;margin:14px 0 8px;font-size:15px}` +
           `.foot{text-align:center;font-size:12px;color:#8696a0}
           input{width:100%;padding:12px;margin:6px 0;border-radius:12px;border:1px solid #2a3942;background:#0b141a;color:#e9edef;font-size:16px}
@@ -169,6 +170,7 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
           follow("Instagram", "https://instagram.com/eryxenx.dev", "ig", icon.instagram) +
           follow("Facebook", "https://facebook.com/eryxenx.xyz", "fb", icon.facebook) +
           follow("Telegram", "https://t.me/eryxenx", "tg", icon.telegram) +
+          follow("YouTube @Eryxenx", "https://youtube.com/@Eryxenx", "yt", icon.youtube) +
           `</div><div class="foot">Uptime ${upText} · v1.0.0 · github.com/EryXenX/Wpbot-Pro</div>` +
           `</div></body></html>`
       );
