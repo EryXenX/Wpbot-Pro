@@ -1,7 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { config, isOwner } from "../../func/config.js";
-import { getText, getSender, getQuoted, getMentioned, isGroup, jidNumber, parseCommand, extractAttachments } from "../../func/utils.js";
+import { getText, getSender, getQuoted, getMentioned, isGroup, jidNumber, isOwnJid, parseCommand, extractAttachments } from "../../func/utils.js";
 import { GoatDataStore, makeDataLayers } from "./data.js";
 import { makeApi, makeMessage } from "./api.js";
 import { loadGoatDir } from "./loader.js";
@@ -27,6 +27,7 @@ export class GoatBotCompat {
     this.onReaction = new Map();
     this.loadErrors = [];
     this.keyStore = new Map();
+    this.msgStore = new Map();
     this.sentIds = new Set();
     this.names = new Map();
     this.cooldowns = new Map();
@@ -66,8 +67,10 @@ export class GoatBotCompat {
       messageCache: this.messageCache,
       sock: () => this._sock,
       keyStore: this.keyStore,
+      msgStore: this.msgStore,
       nameOf: (id) => this.names.get(jidNumber(id)) || String(id),
       botNumber: () => jidNumber(this._sock?.user?.id || ""),
+      isSent: (id) => this.sentIds.has(String(id)),
       onSent: (id) => { if (id) { this.sentIds.add(String(id)); if (this.sentIds.size > 1000) this.sentIds.delete(this.sentIds.values().next().value); } },
     });
     this._installGlobals();
@@ -339,14 +342,15 @@ export class GoatBotCompat {
             remoteJid: chatJid,
             id: quoted.stanzaId,
             participant: quoted.participant || undefined,
-            fromMe: !!quoted.participant &&
-              jidNumber(quoted.participant) === jidNumber(this._sock?.user?.id || ""),
+            fromMe: isOwnJid(this._sock, quoted.participant) || this.sentIds.has(String(quoted.stanzaId)),
           },
           message: quoted.message,
         }
       : null;
     this.keyStore.set(msg.key.id, msg.key);
     if (this.keyStore.size > 500) this.keyStore.delete(this.keyStore.keys().next().value);
+    if (msg.message && Object.keys(msg.message).length) this.msgStore.set(String(msg.key.id), msg);
+    if (this.msgStore.size > 500) this.msgStore.delete(this.msgStore.keys().next().value);
     return {
       type: quoted ? "message_reply" : "message",
       threadID: chatJid,
@@ -360,12 +364,13 @@ export class GoatBotCompat {
       messageReply: quoted
         ? {
             messageID: quoted.stanzaId,
-            senderID: jidNumber(quoted.participant),
+            senderID: quotedWa.key.fromMe ? jidNumber(this._sock?.user?.id || "") : jidNumber(quoted.participant),
+            fromMe: quotedWa.key.fromMe,
             body: getText(quotedWa),
             attachments: extractAttachments(quoted.message, { id: quoted.stanzaId, waMessage: quotedWa }),
           }
         : null,
-      participantIDs: [],
+      participantIDs: (this.groupCache?.cache?.get(chatJid)?.participants || []).map((p) => jidNumber(p.id)),
       timestamp: Number(msg.messageTimestamp || 0) * 1000,
       _wa: msg,
     };

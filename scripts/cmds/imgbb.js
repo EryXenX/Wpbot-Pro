@@ -1,12 +1,33 @@
 const axios = require("axios");
 const FormData = require("form-data");
 
-const IMGBB_API_KEY = "a0bcf5603cef298e99236e6f0bab90b2";
+const IMGBB_API_KEY = process.env.IMGBB_API_KEY || "a0bcf5603cef298e99236e6f0bab90b2";
+
+async function attachmentToBuffer(att) {
+  if (!att) throw new Error("no attachment");
+  if (Buffer.isBuffer(att)) return att;
+  if (att._wa) {
+    const streams = await global.utils.getStreamsFromAttachment([att]);
+    const first = streams && streams[0];
+    if (Buffer.isBuffer(first)) return first;
+    if (first && typeof first.pipe === "function") {
+      const chunks = [];
+      for await (const chunk of first) chunks.push(chunk);
+      return Buffer.concat(chunks);
+    }
+    throw new Error("could not download the replied image from WhatsApp");
+  }
+  if (att.url && /^https?:\/\//.test(att.url)) {
+    const res = await axios.get(att.url, { responseType: "arraybuffer", timeout: 30000 });
+    return Buffer.from(res.data);
+  }
+  throw new Error("replied image has no downloadable media");
+}
 
 module.exports = {
   config: {
     name: "imgbb",
-    version: "2.0",
+    version: "2.1",
     author: "EryXenX",
     category: "tools",
     shortDescription: "Upload replied image to ImgBB and get link",
@@ -14,42 +35,47 @@ module.exports = {
     guide: "{pn}imgbb (reply to an image)"
   },
 
-  onStart: async function ({ api, event }) {
+  onStart: async function ({ api, event, message }) {
+    const reply = async (body) => {
+      if (message?.reply) return message.reply(body);
+      return api.sendMessage(body, event.threadID, event.messageID);
+    };
     try {
-      const attachments = event.messageReply?.attachments;
-
+      const attachments = event.messageReply?.attachments?.length
+        ? event.messageReply.attachments
+        : event.attachments;
       if (!attachments || attachments.length === 0) {
-        return api.sendMessage("❌ Please reply to an image.", event.threadID, event.messageID);
+        return reply("❌ Please reply to an image.");
+      }
+      const photo = attachments.find((a) => a.type === "photo") || attachments[0];
+      if (photo.type !== "photo") {
+        return reply("❌ Only photo attachments are supported.");
       }
 
-      if (attachments[0].type !== "photo") {
-        return api.sendMessage("❌ Only photo attachments are supported.", event.threadID, event.messageID);
-      }
-
-      const imageUrl = attachments[0].url;
-      const imageResponse = await axios.get(imageUrl, { responseType: "arraybuffer" });
-      const imageBuffer = Buffer.from(imageResponse.data);
+      const imageBuffer = await attachmentToBuffer(photo);
+      if (!imageBuffer?.length) throw new Error("downloaded image is empty");
 
       const form = new FormData();
       form.append("image", imageBuffer.toString("base64"));
       form.append("key", IMGBB_API_KEY);
 
       const uploadResponse = await axios.post("https://api.imgbb.com/1/upload", form, {
-        headers: form.getHeaders()
+        headers: form.getHeaders(),
+        timeout: 60000,
+        maxBodyLength: Infinity,
+        maxContentLength: Infinity
       });
 
       const result = uploadResponse.data;
-
-      if (result.success) {
-        const { url } = result.data;
-        return api.sendMessage(url, event.threadID, event.messageID);
-      } else {
-        return api.sendMessage("❌ Upload failed. Please try again.", event.threadID, event.messageID);
+      if (result?.success && result.data?.url) {
+        return reply(result.data.url);
       }
-
+      const reason = result?.error?.message || result?.status_txt || "unknown error";
+      return reply(`❌ Upload failed: ${reason}`);
     } catch (error) {
-      console.error("ImgBB Error:", error.message);
-      return api.sendMessage("❌ Something went wrong. Please try again.", event.threadID, event.messageID);
+      const reason = error?.response?.data?.error?.message || error?.message || String(error);
+      console.error("ImgBB Error:", reason);
+      return reply(`❌ ImgBB failed: ${reason}`).catch(() => {});
     }
   }
 };

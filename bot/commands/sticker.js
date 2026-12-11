@@ -1,6 +1,6 @@
 import { downloadMediaMessage } from "@whiskeysockets/baileys";
 import sharp from "sharp";
-import { getQuoted } from "../../func/utils.js";
+import { getQuoted, sendQuotedSafe } from "../../func/utils.js";
 
 export default {
   config: {
@@ -31,6 +31,6 @@ export default {
       .resize(512, 512, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
       .webp()
       .toBuffer();
-    return sock.sendMessage(chatJid, { sticker: webp }, { quoted: msg });
+    return sendQuotedSafe(sock, chatJid, { sticker: webp }, msg);
   },
 };

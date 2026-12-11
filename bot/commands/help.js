@@ -1,3 +1,4 @@
+import { sendQuotedSafe } from "../../func/utils.js";
 const MAX_MESSAGE_LENGTH = 3500;
 const HELP_GIFS = [
   "https://i.imgur.com/Xw6JTfn.mp4",
@@ -127,7 +128,7 @@ export default {
     try {
       const gif = HELP_GIFS[Math.floor(Math.random() * HELP_GIFS.length)];
       await Promise.race([
-        sock.sendMessage(chatJid, { video: { url: gif }, gifPlayback: true, caption: "╭─ COMMANDS MENU" }, { quoted: msg }),
+        sendQuotedSafe(sock, chatJid, { video: { url: gif }, gifPlayback: true, caption: "╭─ COMMANDS MENU" }, msg),
         new Promise((_, rej) => setTimeout(() => rej(new Error("gif timeout")), 10000)),
       ]);
     } catch {}

@@ -27,8 +27,13 @@ module.exports = {
 	},
 
 	onStart: async function ({ message, event, api, getLang }) {
-		if (!event.messageReply || event.messageReply.senderID != api.getCurrentUserID())
+		const target = event.messageReply;
+		if (!target || !(target.fromMe || String(target.senderID) === String(api.getCurrentUserID())))
 			return message.reply(getLang("syntaxError"));
-		message.unsend(event.messageReply.messageID);
+		try {
+			await message.unsend(target.messageID);
+		} catch (err) {
+			await message.reply(`❌ ${err.message || err}`).catch(() => {});
+		}
 	}
 };

@@ -90,6 +90,57 @@ export function getMentioned(msg) {
   return contextInfoOf(msg)?.mentionedJid || [];
 }
 
+export function isValidQuotedMessage(quoted) {
+  return !!(
+    quoted &&
+    quoted.key?.id &&
+    quoted.key?.remoteJid &&
+    quoted.message &&
+    typeof quoted.message === "object" &&
+    Object.keys(quoted.message).length
+  );
+}
+
+export function ownJids(sock) {
+  const out = [];
+  for (const jid of [sock?.user?.id, sock?.user?.lid]) {
+    if (!jid) continue;
+    const [user, server] = String(jid).split("@");
+    out.push(`${user.split(":")[0]}@${server || "s.whatsapp.net"}`);
+  }
+  return out;
+}
+
+export function isOwnJid(sock, jid) {
+  if (!jid) return false;
+  const num = jidNumber(jid);
+  return ownJids(sock).some((own) => own === jid || jidNumber(own) === num);
+}
+
+export function deleteKeyFor(sock, remoteJid, id, existingKey = null) {
+  const key = {
+    remoteJid: existingKey?.remoteJid || remoteJid,
+    id: existingKey?.id || id,
+    fromMe: true,
+  };
+  if (isGroup(key.remoteJid)) {
+    key.participant = existingKey?.participant && isOwnJid(sock, existingKey.participant)
+      ? existingKey.participant
+      : ownJids(sock).find((j) => j.endsWith("@lid")) || ownJids(sock)[0];
+  }
+  return key;
+}
+
+export async function sendQuotedSafe(sock, jid, content, quoted, opts = {}) {
+  if (!isValidQuotedMessage(quoted)) return sock.sendMessage(jid, content, opts);
+  try {
+    return await sock.sendMessage(jid, content, { ...opts, quoted });
+  } catch (err) {
+    console.warn(`Quoted send failed, retrying without quoted: ${err?.message || err}`);
+    return sock.sendMessage(jid, content, opts);
+  }
+}
+
 export function parseCommand(text, prefix) {
   if (!text || !prefix || !text.startsWith(prefix)) return null;
   const body = text.slice(prefix.length).trim();

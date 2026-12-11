@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { jidNumber, toJid, isGroup } from "../../func/utils.js";
+import { jidNumber, toJid, isGroup, isValidQuotedMessage, sendQuotedSafe, deleteKeyFor, isOwnJid } from "../../func/utils.js";
 import { isOwner } from "../../func/config.js";
 
 export const FB_ONLY = new Set([
@@ -106,20 +106,33 @@ export function makeApi(ctx) {
     delete content._extraAttachments;
     delete content._extraText;
     const quotedKey = messageID ? ctx.keyStore.get(String(messageID)) : null;
+    let quoted = messageID ? ctx.msgStore?.get(String(messageID)) : null;
+    if (!isValidQuotedMessage(quoted) && quotedKey && ctx.messageCache?.map) {
+      const cached = ctx.messageCache.map.get(`${quotedKey.remoteJid}:${quotedKey.id}`);
+      if (cached) quoted = { key: quotedKey, message: cached };
+    }
+    if (!isValidQuotedMessage(quoted)) quoted = null;
     const rawSend = async (c, opts = {}) => {
-      const sentMsg = await sock().sendMessage(jid, c, opts);
-      if (sentMsg?.key) { ctx.messageCache?.put(sentMsg.key, sentMsg.message || c); ctx.onSent?.(sentMsg.key.id); }
+      const { quoted: q, ...rest } = opts;
+      const sentMsg = q
+        ? await sendQuotedSafe(sock(), jid, c, q, rest)
+        : await sock().sendMessage(jid, c, rest);
+      if (sentMsg?.key) {
+        ctx.messageCache?.put(sentMsg.key, sentMsg.message || c);
+        if (isValidQuotedMessage(sentMsg)) ctx.msgStore?.set(String(sentMsg.key.id), sentMsg);
+        ctx.onSent?.(sentMsg.key.id);
+      }
       return sentMsg;
     };
     const guarded = async (c, opts = {}) => {
       if (!ctx.antiban) return rawSend(c, opts);
       const r = await ctx.antiban.send(
-        { sock: sock(), chatJid: jid, text: c.text || c.caption || "", isReply: !!quotedKey, exempt: !!opts.exempt },
+        { sock: sock(), chatJid: jid, text: c.text || c.caption || "", isReply: !!quoted, exempt: !!opts.exempt },
         () => rawSend(c, opts));
       if (!r.sent) throw new Error(`anti-ban guard: ${r.reason} — message not sent`);
       return r.result;
     };
-    const sent = await guarded(content, quotedKey ? { quoted: { key: quotedKey } } : {});
+    const sent = await guarded(content, quoted ? { quoted } : {});
     const info = { messageID: sent?.key?.id || "", threadID: String(threadID) };
     if (sent?.key) ctx.keyStore.set(info.messageID, sent.key);
     for (const att of extra) {
@@ -150,10 +163,17 @@ export function makeApi(ctx) {
       await sock().sendMessage(key.remoteJid, { react: { text: reaction || "", key } });
       if (typeof callback === "function") callback(null);
     },
-    async unsendMessage(messageID, callback) {
-      const key = ctx.keyStore.get(String(messageID));
-      if (!key) throw new Error(`unsendMessage: message ${messageID} not found`);
-      await sock().sendMessage(key.remoteJid, { delete: key });
+    async unsendMessage(messageID, callback, threadID) {
+      if (typeof callback === "string") { threadID = callback; callback = null; }
+      const stored = ctx.keyStore.get(String(messageID)) || ctx.msgStore?.get(String(messageID))?.key;
+      const remoteJid = stored?.remoteJid || (threadID ? threadToJid(threadID) : null);
+      if (!remoteJid || !messageID) throw new Error(`unsendMessage: message ${messageID} not found`);
+      const own = !stored || stored.fromMe || isOwnJid(sock(), stored.participant) || ctx.isSent?.(messageID);
+      if (!own) throw new Error("unsendMessage: can only unsend the bot's own messages");
+      const key = deleteKeyFor(sock(), remoteJid, String(messageID), stored);
+      await sock().sendMessage(remoteJid, { delete: key });
+      ctx.keyStore.delete(String(messageID));
+      ctx.msgStore?.delete(String(messageID));
       if (typeof callback === "function") callback(null);
     },
     async removeUserFromGroup(userID, threadID, callback) {
@@ -321,7 +341,7 @@ export function makeMessage(ctx, event, cmd) {
   return {
     reply: (body, callback) => api.sendMessage(body, event.threadID, callback, event.messageID, { exempt }),
     send: (body, callback) => api.sendMessage(body, event.threadID, callback, undefined, { exempt }),
-    unsend: (messageID) => api.unsendMessage(messageID || event.messageID),
+    unsend: (messageID) => api.unsendMessage(messageID || event.messageID, event.threadID),
     reaction: (emoji, messageID) => api.setMessageReaction(emoji, messageID || event.messageID),
     err: (error) => api.sendMessage(`❌ ${error?.message || error}`, event.threadID, event.messageID, { exempt: true }),
     SyntaxError: () => api.sendMessage(ctx.syntaxText || guide(), event.threadID, event.messageID),

@@ -1,5 +1,5 @@
 import { config, isOwner } from "../func/config.js";
-import { getText, getSender, isGroup, parseCommand, hasLink, jidNumber, commandSuggestions } from "../func/utils.js";
+import { getText, getSender, isGroup, parseCommand, hasLink, jidNumber, commandSuggestions, sendQuotedSafe, deleteKeyFor, isOwnJid } from "../func/utils.js";
 import { getLang, getLangFor, formatTime } from "../func/lang.js";
 import { shouldLog } from "../func/goat-utils.js";
 import { makeWelcomeCard, fetchAvatarBuffer } from "../func/welcome-card.js";
@@ -52,8 +52,12 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
   const reply = (content) => {
     const payload = typeof content === "string" ? { text: content } : content;
     const sendFn = async () => {
-      const sentMsg = await sock.sendMessage(chatJid, payload, { quoted: msg });
-      if (sentMsg?.key?.id) goat?.sentIds?.add(String(sentMsg.key.id));
+      const sentMsg = await sendQuotedSafe(sock, chatJid, payload, msg);
+      if (sentMsg?.key?.id) {
+        goat?.sentIds?.add(String(sentMsg.key.id));
+        goat?.keyStore?.set(String(sentMsg.key.id), sentMsg.key);
+        if (sentMsg.message) goat?.msgStore?.set(String(sentMsg.key.id), sentMsg);
+      }
       return sentMsg;
     };
     if (!antiban) return sendFn();
@@ -146,7 +150,7 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
       if (await goat.handleMessage(msg)) return;
     } catch (err) {
       logger?.error(`Script command failed: ${err}`);
-      await sock.sendMessage(chatJid, { text: `❌ ${err.message}` }, { quoted: msg }).catch(() => {});
+      await sendQuotedSafe(sock, chatJid, { text: `❌ ${err.message}` }, msg).catch(() => {});
       return;
     }
   }
@@ -222,7 +226,7 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
   } catch (err) {
     logger?.error(`Command ${parsed.name} failed: ${err}`);
     const stack = err.stack ? err.stack.split("\n").slice(0, 5).join("\n") : JSON.stringify(err, null, 2);
-    await sock.sendMessage(chatJid, { text: L("handlerEvents.errorOccurred", formatTime(), cmd.config.name, stack) }, { quoted: msg }).catch(() => {});
+    await sendQuotedSafe(sock, chatJid, { text: L("handlerEvents.errorOccurred", formatTime(), cmd.config.name, stack) }, msg).catch(() => {});
   }
 }
 
@@ -320,15 +324,21 @@ export async function handleReaction({ sock, reaction, goat, logger }) {
     logger?.error(`Script onReaction failed: ${err}`));
   const ru = config.reactUnsend;
   if (!ru?.enable) return;
-  const emoji = reaction?.reaction?.text;
+  const emoji = String(reaction?.reaction?.text || "").replace(/\uFE0F/g, "");
   const key = reaction?.key;
-  if (!emoji || !key?.remoteJid || !(ru.emojis || []).includes(emoji)) return;
-  const reactor = key.participant || key.remoteJid;
-  if (ru.onlyAdmin && !isOwner(reactor) && !key.fromMe) return;
-  const targetKey = reaction.reaction.key;
-  if (!targetKey) return;
-  await sock.sendMessage(key.remoteJid, { delete: targetKey }).catch((err) =>
-    logger?.warn(`React-unsend failed (bot not admin?): ${err}`));
+  const emojis = (ru.emojis || []).map((e) => String(e).replace(/\uFE0F/g, ""));
+  if (!emoji || !key?.remoteJid || !emojis.includes(emoji)) return;
+  const reactors = [key.participantAlt, key.participant, key.remoteJidAlt, key.remoteJid];
+  const allowed = key.fromMe || reactors.some((r) => isOwner(r) || isOwnJid(sock, r));
+  if (ru.onlyAdmin && !allowed) return;
+  const target = reaction.reaction.key;
+  if (!target?.id) return;
+  const ownTarget = target.fromMe || isOwnJid(sock, target.participant) ||
+    goat?.sentIds?.has(String(target.id)) || goat?.keyStore?.get(String(target.id))?.fromMe;
+  if (!ownTarget) return;
+  const deleteKey = deleteKeyFor(sock, key.remoteJid, target.id, target);
+  await sock.sendMessage(key.remoteJid, { delete: deleteKey }).catch((err) =>
+    logger?.warn(`React-unsend failed: ${err}`));
 }
 
 export async function handleGroupUpdate({ sock, updates, goat, logger }) {
