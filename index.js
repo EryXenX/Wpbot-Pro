@@ -26,10 +26,16 @@ import { HttpsProxyAgent } from "https-proxy-agent";
 import pino from "pino";
 import { EXIT_FATAL, EXIT_LISTEN_RESTART } from "./func/supervisor.js";
 import { syncThreadsOnStart } from "./func/thread-sync.js";
+import { buildSocketConfig, GroupMetadataCache, MessageCache, TtlCache, classifyDisconnect } from "./func/socket-config.js";
 
 const logger = createLogger(config.logLevel);
 const startedAt = Date.now();
 let reconnectTries = 0;
+let consecutive440 = 0;
+let cachedWaVersion; // প্রতি reconnect-এ latest version fetch না (docs: not recommended)
+const groupCache = new GroupMetadataCache();
+const messageCache = new MessageCache();
+const msgRetryCounterCache = new TtlCache({ ttlMs: 3600000, max: 2000 });
 let restartListenPending = false; // পরিকল্পিত restartListen — reconnect budget খাবে না
 let dashboardStarted = false;
 let timersStarted = false;
@@ -142,7 +148,7 @@ export async function start() {
     start._antiban = new AntiBan(config, { accountCreatedAt: accountCreatedAt() || Date.now() });
   const antiban = start._antiban;
   if (!start._goat) {
-    start._goat = new GoatBotCompat({ dataDir: config.dataDir, logger, backend: start._db, antiban });
+    start._goat = new GoatBotCompat({ dataDir: config.dataDir, logger, backend: start._db, antiban, groupCache, messageCache });
     await start._goat.store.initFromBackend();
     await start._goat.load();
   }
@@ -164,19 +170,16 @@ export async function start() {
   }
 
   const { state, saveCreds } = await useMultiFileAuthState(config.sessionDir);
-  const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
+  if (cachedWaVersion === undefined)
+    cachedWaVersion = (await fetchLatestBaileysVersion().catch(() => ({}))).version || null;
   const agent = config.proxy ? new HttpsProxyAgent(config.proxy) : undefined;
-  const sock = makeWASocket({
-    version,
-    agent,
-    fetchAgent: agent,
-    auth: state,
-    logger: pino({ level: "silent" }),
-    printQRInTerminal: false,
-    browser: Browsers.ubuntu(config.raw?.whatsappAccount?.browserName || "Chrome"),
-    // সবসময় online না দেখানো = স্বাভাবিক আচরণ (anti-ban), config-এ বদলানো যায়
-    markOnlineOnConnect: !!config.optionsWa?.updatePresence,
-  });
+  // syncFullHistory=false, markOnlineOnConnect=false, cachedGroupMetadata,
+  // getMessage, shouldIgnoreJid(status/newsletter) — func/socket-config.js
+  const sock = makeWASocket(buildSocketConfig({
+    config, version: cachedWaVersion || undefined, agent, auth: state,
+    logger: pino({ level: "silent" }), Browsers, groupCache, messageCache, msgRetryCounterCache,
+  }));
+  sock.__groupCache = groupCache;
 
   if (config.pairingNumber && !sock.authState.creds.registered) {
     const tryPair = async (n = 0) => {
@@ -185,7 +188,7 @@ export async function start() {
         console.log(`\n🔑 Pairing code: ${code}\nWhatsApp > Linked devices > Link with phone number-এ এই code দাও।\n`);
       } catch (err) {
         logger.error({ err: String(err) }, "pairing code failed");
-        if (n < 12) setTimeout(() => tryPair(n + 1), 5000);
+        if (n < 2) setTimeout(() => tryPair(n + 1), 30000); // pairing code বারবার চাওয়া = spam signal
       }
     };
     setTimeout(() => tryPair(), 3000);
@@ -211,6 +214,11 @@ export async function start() {
     }
     if (connection === "open") {
       reconnectTries = 0;
+      consecutive440 = 0;
+      if (!config.optionsWa?.updatePresence)
+        sock.sendPresenceUpdate?.("unavailable").catch(() => {});
+      if (antiban.inQuietPeriod())
+        console.log(`⏳ নতুন pairing quiet period: আরো ${Math.ceil(antiban.quietRemainingMs() / 60000)} min কোনো reply যাবে না (anti-ban, config antiBan.newPairingQuietMinutes)`);
       console.log(`✅ ${getLang("login.online", config.botName, config.prefix)} — ${config.prefix}menu লিখে test করো।`);
       if (config.applyNickNameToProfile && config.nickNameBot) {
         sock.updateProfileName(config.nickNameBot).catch(() => {});
@@ -225,8 +233,10 @@ export async function start() {
     if (connection === "close") {
       const status = lastDisconnect?.error?.output?.statusCode;
       logger.warn({ status }, "connection closed");
-      // 401 logout / 403 ban — reconnect storm না করে থামো (আবার চেষ্টা করলে ban আরো পাকা হয়)
-      if (status === DisconnectReason.loggedOut || status === 403 || status === 401) {
+      if (status === 440) consecutive440++; else consecutive440 = 0;
+      const verdict = classifyDisconnect(status, consecutive440);
+      // 401/402/403/406 logout/ban, বারবার 440 — reconnect করলে ban পাকা হয়
+      if (status === DisconnectReason.loggedOut || verdict.action === "stop") {
         console.log(`❌ ${getLang("login.loggedOut", status)}`);
         notifyListenError(`WhatsApp bot logged out/banned (status ${status})`);
         process.exit(EXIT_FATAL); // supervisor/host restart করবে না — ban পাকা হবে
@@ -256,7 +266,7 @@ export async function start() {
         reconnectTries++;
         // exponential backoff + jitter: 5s, 10s, 20s... সর্বোচ্চ 5min
         const base = config.optionsWa?.reconnectBaseDelayMs || 5000;
-        delay = Math.min(base * 2 ** (reconnectTries - 1), 300000) + Math.floor(Math.random() * 2000);
+        delay = Math.max(verdict.minDelayMs || 0, Math.min(base * 2 ** (reconnectTries - 1), 300000)) + Math.floor(Math.random() * 2000);
       }
       console.log(`🔄 ${getLang("login.reconnecting", status, Math.round(delay / 1000), reconnectTries, max)}`);
       setTimeout(() => start().catch((e) => logger.error(e)), delay);
@@ -266,6 +276,7 @@ export async function start() {
   sock.ev.on("messages.upsert", async ({ messages, type }) => {
     if (type !== "notify") return;
     for (const msg of messages) {
+      if (msg.key && msg.message) messageCache.put(msg.key, msg.message);
       await handleMessage({ sock, msg, commands, store, startedAt, logger, goat, antiban }).catch((err) =>
         logger.error({ err: String(err) }, "handleMessage failed")
       );
@@ -273,12 +284,14 @@ export async function start() {
   });
 
   sock.ev.on("group-participants.update", async (update) => {
+    groupCache.invalidate(update.id);
     await handleGroupParticipants({ sock, update, store, logger, goat, antiban }).catch((err) =>
       logger.error({ err: String(err) }, "welcome failed")
     );
   });
 
   sock.ev.on("groups.update", async (updates) => {
+    for (const u of updates || []) groupCache.invalidate(u.id);
     await handleGroupUpdate({ sock, updates, goat, logger }).catch((err) =>
       logger.error({ err: String(err) }, "group update failed"));
   });

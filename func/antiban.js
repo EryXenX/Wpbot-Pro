@@ -32,6 +32,36 @@ export class AntiBan {
     return this.ab.enable !== false;
   }
 
+  // নতুন pairing-এর পরপরই send = সবচেয়ে বড় ban trigger। Session তৈরি
+  // হওয়ার পর newPairingQuietMinutes পর্যন্ত কোনো send না (config-এ 0
+  // করলে বন্ধ)। Owner test-ও এর মধ্যে পড়ে — ইচ্ছা করেই।
+  inQuietPeriod() {
+    const mins = this.ab.newPairingQuietMinutes ?? 30;
+    if (!this.enabled || !mins || !this.accountCreatedAt) return false;
+    return this.now() - this.accountCreatedAt < mins * 60000;
+  }
+  quietRemainingMs() {
+    const mins = this.ab.newPairingQuietMinutes ?? 30;
+    if (!this.accountCreatedAt) return 0;
+    return Math.max(0, mins * 60000 - (this.now() - this.accountCreatedAt));
+  }
+  // Warmup daily cap ramp: প্রথম দিন অল্প, প্রতিদিন বাড়ে, maxPerDay cap।
+  warmupDailyCap() {
+    if (!this.accountCreatedAt) return this.ab.warmup?.maxPerDay || 300;
+    const day = Math.floor((this.now() - this.accountCreatedAt) / 86400000);
+    const ramp = [50, 100, 150, 200, 250, 300, 300];
+    return Math.min(this.ab.warmup?.maxPerDay || 300, ramp[Math.min(day, ramp.length - 1)]);
+  }
+  // Group operation (add/remove/promote/demote) rate guard — একটানা
+  // group op account_reachout_restricted/ban trigger।
+  checkGroupOp() {
+    if (!this.enabled) return { ok: true };
+    if (this.inQuietPeriod()) return { ok: false, reason: "quiet-period" };
+    const limit = this.ab.groupOpsPerHour ?? 10;
+    if (!this._hit("group-ops", limit, 3600000)) return { ok: false, reason: "group-op-rate" };
+    return { ok: true };
+  }
+
   inWarmup() {
     const w = this.ab.warmup;
     if (!w?.enable || !this.accountCreatedAt) return false;
@@ -92,13 +122,14 @@ export class AntiBan {
   // পাঠানোর আগে guard: duplicate / broadcast / warmup daily / first-contact
   checkSend({ chatJid, text, isReply = false }) {
     if (!this.enabled) return { ok: true };
+    if (this.inQuietPeriod()) return { ok: false, reason: "quiet-period", waitMs: this.quietRemainingMs() };
     const t = this.now();
     if (this.ab.firstContact?.onlyReply && !isReply && !this.knownChats.has(chatJid))
       return { ok: false, reason: "first-contact" };
     if (this.inWarmup()) {
       const day = new Date(t).toISOString().slice(0, 10);
       if (this.sentToday.day !== day) this.sentToday = { day, count: 0 };
-      if (this.sentToday.count >= (this.ab.warmup?.maxPerDay || 300))
+      if (this.sentToday.count >= this.warmupDailyCap())
         return { ok: false, reason: "warmup-daily" };
     }
     if (text) {

@@ -81,7 +81,9 @@ export async function toWaContent(body) {
 }
 
 export function makeApi(ctx) {
-  // ctx: { sock(), keyStore: Map<messageID, key>, nameOf(id), botNumber() }
+  // ctx: { sock(), keyStore, nameOf(id), botNumber(), antiban?, groupCache?, messageCache? }
+  // ⚠️ GoatBot command-এর send-ও anti-ban queue/delay/guard দিয়ে যায় —
+  // আগে এগুলো সরাসরি sock.sendMessage ছিল (162 command-ই bypass!)।
   const sock = () => {
     const s = ctx.sock();
     if (!s) throw new Error("WhatsApp socket এখনো connect হয়নি");
@@ -101,19 +103,41 @@ export function makeApi(ctx) {
     delete content._extraAttachments;
     delete content._extraText;
     const quotedKey = messageID ? ctx.keyStore.get(String(messageID)) : null;
-    const sent = await sock().sendMessage(jid, content, quotedKey ? { quoted: { key: quotedKey } } : {});
+    const rawSend = async (c, opts = {}) => {
+      const sentMsg = await sock().sendMessage(jid, c, opts);
+      if (sentMsg?.key) ctx.messageCache?.put(sentMsg.key, sentMsg.message || c);
+      return sentMsg;
+    };
+    const guarded = async (c, opts = {}) => {
+      if (!ctx.antiban) return rawSend(c, opts);
+      const r = await ctx.antiban.send(
+        { sock: sock(), chatJid: jid, text: c.text || c.caption || "", isReply: !!quotedKey },
+        () => rawSend(c, opts));
+      if (!r.sent) throw new Error(`anti-ban guard: ${r.reason} — message পাঠানো হয়নি`);
+      return r.result;
+    };
+    const sent = await guarded(content, quotedKey ? { quoted: { key: quotedKey } } : {});
     const info = { messageID: sent?.key?.id || "", threadID: String(threadID) };
     if (sent?.key) ctx.keyStore.set(info.messageID, sent.key);
     for (const att of extra) {
       const c = await toWaContent({ attachment: att });
       delete c._extraAttachments; delete c._extraText;
-      await sock().sendMessage(jid, c);
+      await guarded(c);
     }
-    if (extraText) await sock().sendMessage(jid, { text: extraText });
+    if (extraText) await guarded({ text: extraText });
     if (typeof callback === "function") callback(null, info);
     return info;
   }
 
+  const picCache = new Map(); // jid -> {url, ts} profilePictureUrl বারবার fetch না
+  async function picUrl(jid) {
+    const hit = picCache.get(jid);
+    if (hit && Date.now() - hit.ts < 3600000) return hit.url;
+    let url = null;
+    try { url = await sock().profilePictureUrl(jid, "image"); } catch {}
+    picCache.set(jid, { url, ts: Date.now() });
+    return url;
+  }
   const api = {
     sendMessage,
     getCurrentUserID: () => ctx.botNumber(),
@@ -130,9 +154,13 @@ export function makeApi(ctx) {
       if (typeof callback === "function") callback(null);
     },
     async removeUserFromGroup(userID, threadID) {
+      const g = ctx.antiban?.checkGroupOp?.();
+      if (g && !g.ok) throw new Error(`anti-ban guard: ${g.reason} — group op বন্ধ`);
       return sock().groupParticipantsUpdate(threadToJid(threadID), [userToJid(userID)], "remove");
     },
     async addUserToGroup(userID, threadID) {
+      const g = ctx.antiban?.checkGroupOp?.();
+      if (g && !g.ok) throw new Error(`anti-ban guard: ${g.reason} — group op বন্ধ`);
       return sock().groupParticipantsUpdate(threadToJid(threadID), [userToJid(userID)], "add");
     },
     async getThreadInfo(threadID) {
@@ -141,13 +169,13 @@ export function makeApi(ctx) {
         return { threadID: String(threadID), threadName: ctx.nameOf(jidNumber(jid)), isGroup: false,
                  participantIDs: [jidNumber(jid)], adminIDs: [] };
       }
-      const meta = await sock().groupMetadata(jid);
+      const meta = ctx.groupCache ? await ctx.groupCache.fetch(sock(), jid) : await sock().groupMetadata(jid);
       const participantIDs = (meta.participants || []).map((p) => jidNumber(p.id));
       const adminIDs = (meta.participants || [])
         .filter((p) => p.admin === "admin" || p.admin === "superadmin")
         .map((p) => jidNumber(p.id));
       let imageSrc = null;
-      try { imageSrc = await sock().profilePictureUrl(jid, "image"); } catch {}
+      imageSrc = await picUrl(jid);
       return {
         threadID: String(threadID), threadName: meta.subject || "", isGroup: true,
         participantIDs, adminIDs, imageSrc,
@@ -159,7 +187,7 @@ export function makeApi(ctx) {
       for (const id of [].concat(userIDs)) {
         const num = jidNumber(userToJid(id));
         let thumbSrc = null;
-        try { thumbSrc = await sock().profilePictureUrl(userToJid(id), "image"); } catch {}
+        thumbSrc = await picUrl(userToJid(id));
         out[num] = { name: ctx.nameOf(num), firstName: (ctx.nameOf(num) || num).split(" ")[0], thumbSrc };
       }
       return out;
@@ -196,8 +224,12 @@ export function makeApi(ctx) {
     async getThreadList(limit, _timestamp, tags) {
       if (tags?.length && !tags.includes("INBOX")) return [];
       if (!ctx.sock()?.groupFetchAllParticipating) return [];
+      // groupFetchAllParticipating ভারী query — 5min cache
+      if (api._threadListCache && Date.now() - api._threadListCache.ts < 300000)
+        return api._threadListCache.value;
       const groups = await ctx.sock().groupFetchAllParticipating();
-      return Object.values(groups || {})
+      for (const [gjid, meta] of Object.entries(groups || {})) ctx.groupCache?.set(gjid, meta);
+      const list = Object.values(groups || {})
         .map((g) => ({
           threadID: g.id, name: g.subject || "", isGroup: true,
           participantIDs: (g.participants || []).map((p) => jidNumber(p.id)),
@@ -206,6 +238,8 @@ export function makeApi(ctx) {
             .map((p) => jidNumber(p.id)),
         }))
         .slice(0, Math.max(0, Number(limit) || 100));
+      api._threadListCache = { ts: Date.now(), value: list };
+      return list;
     },
   };
 

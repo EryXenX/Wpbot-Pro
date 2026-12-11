@@ -247,17 +247,35 @@ ported/equivalent/impossible তার পুরো list `INVENTORY.md`-তে�
 ## ◈ Command Anti-Spam (Humanizer) + Anti-Ban
 
 প্রতিটা command reply humanizer দিয়ে যায় — typing indicator সহ random
-delay, একই command-এর cooldown, per-minute cap। সাথে anti-ban layer:
+delay, একই command-এর cooldown, per-minute cap। GoatBot command-এর
+send-ও একই anti-ban queue দিয়ে যায় (bypass নাই)। সাথে:
 per-user/group/global rate limit, একই message বারবার/broadcast block,
-নতুন account-এ 3 দিনের warmup, অচেনা নম্বরে আগে message না পাঠানো,
-reconnect backoff, 401/403 (logout/ban)-এ থামা। সব `config.json`-এ
-tunable, default safe।
+অচেনা নম্বরে আগে message না পাঠানো, group operation (add/remove)
+rate guard, reconnect backoff, 401/402/403/406 (logout/ban) আর বারবার
+440 হলে থামা।
+
+Socket-level (Baileys default-এর বিপরীতে): `syncFullHistory: false`
+(pairing-এর পর full history টানে না), `markOnlineOnConnect: false`
+(সবসময় online না), `cachedGroupMetadata` (group-এ প্রতি message-এ
+participant list fetch না — Baileys FAQ অনুযায়ী এটাই group ban-এর
+প্রধান কারণ), `getMessage` cache, status/newsletter ignore, autoseen
+(instant blue tick) default off।
+
+নতুন pairing-এর পর **30 মিনিট quiet period** — কোনো reply যাবে না
+(`antiBan.newPairingQuietMinutes`, 0 করলে বন্ধ)। তারপর 7 দিন warmup:
+daily cap 50→100→150→200→250→300 ramp। Pairing-এর পরপরই send-ই
+নতুন নম্বর suspend হওয়ার সবচেয়ে বড় কারণ — এই সময়টা ধৈর্য ধরো।
+সব `config.json`-এ tunable, default safe।
 
 সৎ কথা: unofficial API-তে **100% ban-free guarantee সম্ভব না**। এই
 কাজগুলো করলে ban risk অনেক বাড়ে: নতুন নম্বরে সাথে সাথে অনেক group,
 broadcast, অচেনা নম্বরে message, humanizer/antiBan বন্ধ করা, বারবার
-logout/login। নিরাপদ ব্যবহার: পুরনো নম্বর, অল্প group দিয়ে শুরু,
-শুধু reply, limit default-ই রাখো।
+logout/login, datacenter/VPS/Railway IP থেকে নতুন নম্বর চালানো
+(WhatsApp network reputation score করে — সম্ভব হলে বাড়ির internet/
+নিজের দেশের IP), একই নম্বর বারবার pair করা। নিরাপদ ব্যবহার: পুরনো
+নম্বর, অল্প group দিয়ে শুরু, শুধু reply, limit default-ই রাখো।
+অন্যদের bot টিকে থাকার মূল কারণ সাধারণত পুরনো নম্বর + ধীরে শুরু —
+কোনো setting-ই guarantee দেয় না।
 
 Account suspend হলে WhatsApp-এর **Request review** চাপ দাও (বেশিরভাগ
 review 24 ঘণ্টার মধ্যে হয়), review চলাকালে bot বন্ধ রাখো।

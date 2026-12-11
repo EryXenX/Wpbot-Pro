@@ -67,7 +67,7 @@ function fakeConfig(over = {}) {
     enableTypingIndicator: true,
     humanizer: { enable: true, delayMs: 0, delayJitterMs: 0, cooldownMs: 5500, perCommand: true, maxPerMinute: 20 },
     antiBan: {
-      enable: true, perUserPerMinute: 2, perGroupPerMinute: 15, minSendGapMs: 0,
+      enable: true, newPairingQuietMinutes: 0, perUserPerMinute: 2, perGroupPerMinute: 15, minSendGapMs: 0,
       duplicateWindowMs: 60000,
       broadcastGuard: { enable: true, maxSameTextChats: 2, windowMs: 300000 },
       warmup: { enable: true, days: 3, maxPerMinute: 8, maxPerDay: 2 },

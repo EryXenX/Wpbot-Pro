@@ -18,10 +18,12 @@ import * as goatUtils from "../../func/goat-utils.js";
 const rootDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 export class GoatBotCompat {
-  constructor({ sock = null, dataDir = config.dataDir, cmdsDir, eventsDir, logger = console, backend = null, antiban = null, ignoreCmds, ignoreEvents } = {}) {
+  constructor({ sock = null, dataDir = config.dataDir, cmdsDir, eventsDir, logger = console, backend = null, antiban = null, groupCache = null, messageCache = null, ignoreCmds, ignoreEvents } = {}) {
     this.ignoreCmds = goatUtils.parseIgnoreList(ignoreCmds ?? config.autoLoadScripts?.ignoreCmds);
     this.ignoreEvents = goatUtils.parseIgnoreList(ignoreEvents ?? config.autoLoadScripts?.ignoreEvents);
     this.antiban = antiban;
+    this.groupCache = groupCache;
+    this.messageCache = messageCache;
     this._sock = sock;
     this.logger = logger;
     this.cmdsDir = cmdsDir || path.join(rootDir, "scripts", "cmds");
@@ -44,7 +46,7 @@ export class GoatBotCompat {
       nameOf: (id) => this.names.get(jidNumber(id)) || null,
       threadInfo: async (jid) => {
         if (!this._sock) return null;
-        const meta = await this._sock.groupMetadata(jid);
+        const meta = this.groupCache ? await this.groupCache.fetch(this._sock, jid) : await this._sock.groupMetadata(jid);
         return {
           threadName: meta.subject || "",
           participantIDs: (meta.participants || []).map((p) => jidNumber(p.id)),
@@ -60,6 +62,9 @@ export class GoatBotCompat {
     });
     Object.assign(this, layers);
     this.api = makeApi({
+      antiban: this.antiban,
+      groupCache: this.groupCache,
+      messageCache: this.messageCache,
       sock: () => this._sock,
       keyStore: this.keyStore,
       nameOf: (id) => this.names.get(jidNumber(id)) || String(id),

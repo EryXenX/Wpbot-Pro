@@ -20,7 +20,8 @@ function isSelfActor(sock, jid) {
 }
 
 export async function groupAdmins(sock, groupJid) {
-  const meta = await sock.groupMetadata(groupJid);
+  const meta = sock.__groupCache ? await sock.__groupCache.fetch(sock, groupJid)
+    : await sock.groupMetadata(groupJid);
   const admins = new Set();
   for (const p of meta.participants || []) {
     if (p.admin === "admin" || p.admin === "superadmin") admins.add(p.id);
@@ -49,7 +50,7 @@ export async function handleMessage({ sock, msg, commands, store, startedAt, log
   const L = (key, ...a) => getLangFor(langCode, key, ...a);
   antiban?.noteIncoming(chatJid);
   // GoatBot autoseen/markAsRead: reply-এর আগে read receipt (fire-and-forget)
-  if ((config.autoseen?.enable !== false || config.optionsWa?.autoMarkRead === true) && !msg.key.fromMe && sock.readMessages)
+  if ((config.autoseen?.enable === true || config.optionsWa?.autoMarkRead === true) && !msg.key.fromMe && sock.readMessages)
     sock.readMessages([msg.key]).catch(() => {});
   if (shouldLog(config.logEvents, "message"))
     logger?.info?.({ chatJid, sender, group }, "message");
@@ -243,7 +244,7 @@ export async function handleGroupParticipants({ sock, update, store, logger, goa
     logger?.warn({ err: String(err) }, "goatbot event failed"));
   const botNumber = jidNumber(sock.user?.id || "");
   const threadRec = goat?.store?.data?.threads?.[groupJid] || null;
-  const meta = await sock.groupMetadata?.(groupJid).catch(() => null);
+  const meta = await (sock.__groupCache ? sock.__groupCache.fetch(sock, groupJid) : sock.groupMetadata?.(groupJid)).catch(() => null);
   const groupName = meta?.subject || threadRec?.threadName || "group";
   // autoUpdateInfoThread: DB sync
   if (threadRec && meta) {
@@ -274,7 +275,7 @@ export async function handleGroupParticipants({ sock, update, store, logger, goa
       const warns = threadRec?.data?.warns?.[num] ?? threadRec?.data?.warn?.[num] ?? 0;
       const warnCount = Array.isArray(warns) ? warns.length : Number(warns) || 0;
       if (config.events?.checkwarn !== false && warnCount >= 3) {
-        await sock.groupParticipantsUpdate?.(groupJid, [jid], "remove").catch(() => {});
+        if (antiban?.checkGroupOp?.().ok !== false) await sock.groupParticipantsUpdate?.(groupJid, [jid], "remove").catch(() => {});
         await send(groupJid, { text: `⦸ @${num} banned — ${warnCount} warnings`, mentions: [jid] }).catch(() => {});
         continue;
       }
@@ -308,7 +309,7 @@ export async function handleGroupParticipants({ sock, update, store, logger, goa
     } else if (action === "remove") {
       // antileave: নিজে leave করলে (author == leaver) আবার add
       if (config.events?.antileave !== false && author && jidNumber(author) === num) {
-        await sock.groupParticipantsUpdate?.(groupJid, [jid], "add").catch(() => {});
+        if (antiban?.checkGroupOp?.().ok !== false) await sock.groupParticipantsUpdate?.(groupJid, [jid], "add").catch(() => {});
         await send(groupJid, { text: `😏 @${num}, পালানো যাবে না — আবার add করে দিলাম!`, mentions: [jid] }).catch(() => {});
         continue;
       }
