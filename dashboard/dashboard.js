@@ -99,7 +99,13 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
       const upText = [up / 3600, (up % 3600) / 60, up % 60].map((n) => String(Math.floor(n)).padStart(2, "0")).join(":");
       const cmdCount = new Set([...(commands?.values() || [])].map((c) => c.config.name)).size;
       const card = (big, small) => `<div class="card"><b>${esc(big)}</b><span>${esc(small)}</span></div>`;
-      const follow = (label, href) => `<a class="btn" href="${href}" target="_blank" rel="noopener">${label}</a>`;
+      const icon = {
+        github: '<svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>',
+        instagram: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.4" cy="6.6" r="1.15" fill="currentColor" stroke="none"/></svg>',
+        facebook: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 21.9v-7.4h2.5l.4-2.9h-2.9V9.7c0-.84.23-1.41 1.44-1.41h1.54V5.7c-.27-.04-1.18-.12-2.25-.12-2.22 0-3.74 1.36-3.74 3.85v2.17H8v2.9h2.5v7.4h3Z"/></svg>',
+        telegram: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.9 4.55 19.03 19.3c-.22 1.02-.83 1.27-1.68.79l-4.64-3.42-2.24 2.16c-.25.25-.46.46-.94.46l.34-4.8 8.74-7.9c.38-.34-.08-.52-.59-.19L7.2 13.2 2.55 11.75c-1.01-.32-1.03-1.01.21-1.5l18.18-7.01c.84-.31 1.58.2 1.31 1.31Z"/></svg>',
+      };
+      const follow = (label, href, cls, ic) => `<a class="btn ${cls}" href="${href}" target="_blank" rel="noopener">${ic}<span>${label}</span></a>`;
       res.writeHead(200, {
         "content-type": "text/html; charset=utf-8",
         "cache-control": "no-store",
@@ -123,7 +129,9 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
           `.card b{display:block;font-size:16px}.card span{color:#8696a0}` +
           `.about{font-size:13px;color:#aebac1;line-height:1.6}` +
           `.follow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}` +
-          `.btn{display:block;text-align:center;padding:11px;border-radius:12px;background:#25d366;color:#06281a;font-weight:700;text-decoration:none;font-size:14px}` +
+          `.btn{display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;padding:11px;border-radius:12px;color:#fff;font-weight:700;text-decoration:none;font-size:14px}` +
+          `.btn svg{flex:none}.gh{background:#24292f}.ig{background:linear-gradient(45deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888)}.fb{background:#1877f2}.tg{background:#229ed9}` +
+          `.touch{font-weight:700;margin:14px 0 8px;font-size:15px}` +
           `.foot{text-align:center;font-size:12px;color:#8696a0}
           input{width:100%;padding:12px;margin:6px 0;border-radius:12px;border:1px solid #2a3942;background:#0b141a;color:#e9edef;font-size:16px}
           button{width:100%;padding:12px;margin-top:8px;border:0;border-radius:12px;background:#25d366;color:#06281a;font-weight:800;font-size:15px;cursor:pointer}
@@ -156,11 +164,11 @@ export function startDashboard({ config, commands, startedAt, logger, getStatus,
           card(`Prefix ${config.prefix}`, `Type ${config.prefix}help in group`) +
           card("Anti-Ban", "Human delay + warmup") +
           `</div><p class="about">GoatBot-Pro compatible WhatsApp bot. All commands and events work in groups and inbox, with economy, group admin, welcome, anti-link and more.</p>` +
-          `<div class="follow">` +
-          follow("GitHub", "https://github.com/EryXenX") +
-          follow("Instagram", "https://instagram.com/eryxenx.dev") +
-          follow("Facebook", "https://facebook.com/eryxenx.xyz") +
-          follow("Telegram", "https://t.me/eryxenx") +
+          `<div class="touch">Get in touch</div><div class="follow">` +
+          follow("GitHub", "https://github.com/EryXenX", "gh", icon.github) +
+          follow("Instagram", "https://instagram.com/eryxenx.dev", "ig", icon.instagram) +
+          follow("Facebook", "https://facebook.com/eryxenx.xyz", "fb", icon.facebook) +
+          follow("Telegram", "https://t.me/eryxenx", "tg", icon.telegram) +
           `</div><div class="foot">Uptime ${upText} · v1.0.0 · github.com/EryXenX/Wpbot-Pro</div>` +
           `</div></body></html>`
       );
