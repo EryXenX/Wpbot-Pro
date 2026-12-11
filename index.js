@@ -16,6 +16,7 @@ import { GoatBotCompat } from "./bot/goatbot/index.js";
 import { AntiBan } from "./func/antiban.js";
 import { createDatabase } from "./database/database.js";
 import { startDashboard } from "./dashboard/dashboard.js";
+import { runSelfTest } from "./bot/selftest.js";
 import { createLogger, printOnlineBanner } from "./logger/logger.js";
 import { HttpsProxyAgent } from "https-proxy-agent";
 import pino from "pino";
@@ -237,6 +238,7 @@ export async function start() {
   if (!dashboardStarted) {
     dashboardStarted = true;
     const dashServer = startDashboard({ config, commands, commandCount: totalCommands, eventCount: goat.eventCommands.size, startedAt, logger, getStatus: () => ({ warmup: antiban.inWarmup() }),
+      onSelfTest: async () => runSelfTest({ sock: currentSock, commands, store, startedAt, logger, goat, antiban, handleMessage, handleReaction }),
       onPairingNumber: async (number) => {
         submittedNumber = normalizePhone(number);
         setMaskedNumber(submittedNumber);
@@ -263,8 +265,12 @@ export async function start() {
   } else {
     logger.warn("Session: none - waiting for pairing/QR login");
   }
-  if (cachedWaVersion === undefined)
-    cachedWaVersion = (await fetchLatestBaileysVersion().catch(() => ({}))).version || null;
+  if (cachedWaVersion === undefined) {
+    cachedWaVersion = await Promise.race([
+      fetchLatestBaileysVersion().then((r) => r.version || null).catch(() => null),
+      new Promise((resolve) => setTimeout(() => resolve(null), 6000)),
+    ]);
+  }
   const agent = config.proxy ? new HttpsProxyAgent(config.proxy) : undefined;
 
   const sock = makeWASocket(buildSocketConfig({

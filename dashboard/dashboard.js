@@ -20,7 +20,7 @@ function tokenOk(given, expected) {
   return crypto.timingSafeEqual(a, b);
 }
 
-export function startDashboard({ config, commands, commandCount, eventCount, startedAt, logger, getStatus, onPairingNumber, uptimeIntervalMs = 30000 }) {
+export function startDashboard({ config, commands, commandCount, eventCount, startedAt, logger, getStatus, onPairingNumber, onSelfTest, uptimeIntervalMs = 30000 }) {
   const dashOn = config.dashBoard?.enable && config.dashboardToken;
   const onRender = !!(process.env.RENDER || process.env.RENDER_EXTERNAL_URL || process.env.RENDER_EXTERNAL_HOSTNAME);
   const uptimeOn = config.serverUptime?.enable || onRender || !!process.env.PORT;
@@ -45,6 +45,15 @@ export function startDashboard({ config, commands, commandCount, eventCount, sta
     const url = new URL(req.url, "http://localhost");
     if (url.pathname === "/health") {
       return sendJson(res, 200, { status: "ok", uptimeSec: Math.floor((Date.now() - startedAt) / 1000) });
+    }
+    if (req.method === "POST" && url.pathname === "/selftest") {
+      const ip = req.socket.remoteAddress || "";
+      if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(ip)) return sendJson(res, 403, { error: "localhost only" });
+      if (!onSelfTest) return sendJson(res, 503, { error: "selftest unavailable" });
+      onSelfTest()
+        .then((report) => sendJson(res, 200, report))
+        .catch((err) => sendJson(res, 500, { error: String(err?.message || err) }));
+      return;
     }
     if (url.pathname === "/logs") {
       res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });

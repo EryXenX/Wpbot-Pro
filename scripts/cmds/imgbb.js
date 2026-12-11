@@ -67,12 +67,22 @@ module.exports = {
       form.append("image", imageBuffer.toString("base64"));
       form.append("key", IMGBB_API_KEY);
 
-      const uploadResponse = await axios.post("https://api.imgbb.com/1/upload", form, {
-        headers: form.getHeaders(),
-        timeout: 60000,
-        maxBodyLength: Infinity,
-        maxContentLength: Infinity
-      });
+      let uploadResponse;
+      let lastErr;
+      for (let i = 0; i < 3 && !uploadResponse; i++) {
+        try {
+          const retryForm = new FormData();
+          retryForm.append("image", imageBuffer.toString("base64"));
+          retryForm.append("key", IMGBB_API_KEY);
+          uploadResponse = await axios.post("https://api.imgbb.com/1/upload", retryForm, {
+            headers: retryForm.getHeaders(),
+            timeout: 45000,
+            maxBodyLength: Infinity,
+            maxContentLength: Infinity
+          });
+        } catch (err) { lastErr = err; }
+      }
+      if (!uploadResponse) throw lastErr || new Error("upload failed");
 
       const result = uploadResponse.data;
       if (result?.success && result.data?.url) {

@@ -45,10 +45,27 @@ module.exports = {
     const outputPath = cacheDir + "/tv_out_" + ts + ".jpg";
     try {
       await fs.ensureDir(cacheDir);
-      const [tvRes, avatarRes] = await Promise.all([
-        axios.get(TV_URL, { responseType: "arraybuffer", timeout: 20000 }),
-        axios.get(avatarUrl, { responseType: "arraybuffer", timeout: 20000 })
-      ]);
+      const tvCachePath = cacheDir + "/tv_frame.png";
+      const fetchRetry = async (url) => {
+        let lastErr;
+        for (let i = 0; i < 3; i++) {
+          try {
+            const res = await axios.get(url, { responseType: "arraybuffer", timeout: 30000 });
+            return Buffer.from(res.data);
+          } catch (err) { lastErr = err; }
+        }
+        throw lastErr;
+      };
+      let tvBuffer;
+      if (await fs.pathExists(tvCachePath)) {
+        tvBuffer = await fs.readFile(tvCachePath);
+      } else {
+        tvBuffer = await fetchRetry(TV_URL);
+        await fs.writeFile(tvCachePath, tvBuffer).catch(() => {});
+      }
+      const avatarBuffer = await fetchRetry(avatarUrl);
+      const tvRes = { data: tvBuffer };
+      const avatarRes = { data: avatarBuffer };
 
       const tvImg = await loadImage(Buffer.from(tvRes.data));
       const avatarImg = await loadImage(Buffer.from(avatarRes.data));
