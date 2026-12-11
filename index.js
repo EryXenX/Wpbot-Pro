@@ -22,7 +22,7 @@ import { HttpsProxyAgent } from "https-proxy-agent";
 import pino from "pino";
 import { EXIT_FATAL, EXIT_LISTEN_RESTART } from "./func/supervisor.js";
 import { syncThreadsOnStart } from "./func/thread-sync.js";
-import { setPairingCode, setPairingStatus } from "./func/pairing-state.js";
+import { setPairingCode, setPairingStatus, setNeedsNumber, setMaskedNumber, pairingState } from "./func/pairing-state.js";
 import { buildSocketConfig, GroupMetadataCache, MessageCache, TtlCache, classifyDisconnect } from "./func/socket-config.js";
 
 const logger = createLogger(config.logLevel);
@@ -35,6 +35,15 @@ const messageCache = new MessageCache();
 const msgRetryCounterCache = new TtlCache({ ttlMs: 3600000, max: 2000 });
 let restartListenPending = false;
 let dashboardStarted = false;
+let currentSock = null;
+let submittedNumber = "";
+
+async function requestPairingFor(number, sock = currentSock) {
+  if (!sock || sock.authState.creds.registered) return;
+  const code = await sock.requestPairingCode(number);
+  setPairingCode(code);
+  console.log(`\n🔑 Pairing code: ${code}\nEnter this code in WhatsApp > Linked devices > Link with phone number.\n`);
+}
 let timersStarted = false;
 
 function accountCreatedAt() {
@@ -156,7 +165,12 @@ export async function start() {
   const goat = start._goat;
   if (!dashboardStarted) {
     dashboardStarted = true;
-    startDashboard({ config, commands, startedAt, logger, getStatus: () => ({ warmup: antiban.inWarmup() }) });
+    startDashboard({ config, commands, startedAt, logger, getStatus: () => ({ warmup: antiban.inWarmup() }),
+      onPairingNumber: async (number) => {
+        submittedNumber = number;
+        setMaskedNumber(number);
+        await requestPairingFor(number);
+      } });
     startTimers();
     if (config.autoLoadScripts?.enable) {
       for (const dir of ["scripts/cmds", "scripts/events"]) {
@@ -180,19 +194,23 @@ export async function start() {
     logger: pino({ level: "silent" }), Browsers, groupCache, messageCache, msgRetryCounterCache,
   }));
   sock.__groupCache = groupCache;
+  currentSock = sock;
 
-  if (config.pairingNumber && !sock.authState.creds.registered) {
+  const pairNumber = config.pairingNumber || submittedNumber;
+  if (pairNumber && !sock.authState.creds.registered) {
+    setMaskedNumber(pairNumber);
     const tryPair = async (n = 0) => {
       try {
-        const code = await sock.requestPairingCode(config.pairingNumber);
-        setPairingCode(code);
-        console.log(`\n🔑 Pairing code: ${code}\nEnter this code in WhatsApp > Linked devices > Link with phone number.\n`);
+        await requestPairingFor(pairNumber, sock);
       } catch (err) {
         logger.error({ err: String(err) }, "pairing code failed");
         if (n < 2) setTimeout(() => tryPair(n + 1), 30000);
       }
     };
     setTimeout(() => tryPair(), 3000);
+  } else if (!sock.authState.creds.registered) {
+    setNeedsNumber(true);
+    console.log("\n📱 Open the live link and enter the WhatsApp number to get a pairing code.\n");
   }
 
   goat.setSock(sock);
@@ -208,7 +226,7 @@ export async function start() {
 
   sock.ev.on("connection.update", (update) => {
     const { connection, lastDisconnect, qr } = update;
-    if (qr && !config.pairingNumber) {
+    if (qr && !config.pairingNumber && !submittedNumber && !pairingState.needsNumber) {
       console.log("\n📱 Scan this QR with WhatsApp (Linked devices):\n");
       qrcode.generate(qr, { small: true });
     }

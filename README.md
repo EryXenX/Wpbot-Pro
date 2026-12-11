@@ -61,6 +61,12 @@ enter it in **Link with phone number**. The page auto-refreshes and shows
 **Connected** after login. Anyone with the link can see the code while it is
 waiting, so do not share the link during pairing.
 
+No number in config/env? Just open the live link, enter the WhatsApp number
+there, and the pairing code appears on the same page. The number is kept in
+memory only and is never shown on the page or in logs (masked only, like
+`8801*****78`). After login the input and code disappear. Pairing submits
+are rate-limited per IP.
+
 > `session/` is a login secret — never commit it to git.
 > `.githooks/pre-commit` blocks this:
 > `git config core.hooksPath .githooks`
